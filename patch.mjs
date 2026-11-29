@@ -48,13 +48,14 @@ function envTranslatorOverrides() {
   return out;
 }
 function printTranslatorSummary(cfg) {
-  const m = TRANSLATION_MODES[cfg.mode]?.label || cfg.mode;
-  const s = cfg.systemPrompt ? '自定义提示词' : (TRANSLATION_STYLES[cfg.style]?.label || cfg.style);
-  const keyHint = cfg.mode === 'gemini' ? (cfg.geminiApiKey ? `（已配置 Key，模型：${cfg.geminiModel || 'gemini-3.8-flash'}）` : '（未填 Key，请先配置 Key）')
-    : cfg.mode === 'openai' ? (cfg.openaiApiKey || cfg.openaiBaseUrl ? `（地址：${cfg.openaiBaseUrl || 'https://api.openai.com/v1'}，模型：${cfg.openaiModel || 'gpt-4o-mini'}）` : '（未填地址或 Key）') : '';
+  const effMode = cfg.mode || (cfg.geminiApiKey ? 'gemini' : (cfg.openaiApiKey || cfg.openaiBaseUrl) ? 'openai' : 'free');
+  const m = TRANSLATION_MODES[effMode]?.label || effMode;
+  const s = cfg.systemPrompt ? '自定义提示词' : (TRANSLATION_STYLES[cfg.style]?.label || TRANSLATION_STYLES.plain.label);
+  const keyHint = effMode === 'gemini' ? (cfg.geminiApiKey ? `（已配置 Key，模型：${cfg.geminiModel || 'gemini-3.8-flash'}）` : '（未填 Key，请先配置 Key）')
+    : effMode === 'openai' ? (cfg.openaiApiKey || cfg.openaiBaseUrl ? `（地址：${cfg.openaiBaseUrl || 'https://api.openai.com/v1'}，模型：${cfg.openaiModel || 'gpt-4o-mini'}）` : '（未填地址或 Key）') : '';
   console.log(`思考过程翻译：${m}${keyHint}`);
-  if (cfg.mode === 'gemini' || cfg.mode === 'openai') console.log(`翻译风格：${s}`);
-  else if (cfg.mode === 'free') console.log('翻译风格：内置技术术语纠偏（免费模式不使用自定义大模型提示词）');
+  if (effMode === 'gemini' || effMode === 'openai') console.log(`翻译风格：${s}`);
+  else if (effMode === 'free') console.log('翻译风格：内置技术术语纠偏（免费模式不使用自定义大模型提示词）');
   console.log(`配置文件：${translatorCfgFile}`);
 }
 async function configureTranslatorInteractive(existing) {
