@@ -147,7 +147,7 @@ try {
       }
       const translatorCfgFile = path.join(dataRoot, 'translator.json');
       if (!fs.existsSync(translatorCfgFile)) {
-        atomicJson(translatorCfgFile, { geminiApiKey: '', geminiModel: 'gemini-flash-lite-latest', systemPrompt: '' });
+        atomicJson(translatorCfgFile, { geminiApiKey: '', geminiModel: 'gemini-3.8-flash', systemPrompt: '' });
       }
       console.log('中文补丁已安装。现在可以从原来的快捷方式正常启动 T3 Code。\n备份和状态目录：' + dataRoot);
       console.log(process.env.T3ZH_CLI === '1'

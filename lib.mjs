@@ -320,13 +320,15 @@ function __t3zhSrvPost(s,k){return s.replace(/T3TK(\\d+)X/gi,(m,i)=>k[Number(i)]
 async function __t3zhSrvTranslate(q){
   const cfg=__t3zhReadCfg();
   if(cfg?.geminiApiKey){
-    try{
-      const model=encodeURIComponent(cfg.geminiModel||"gemini-flash-lite-latest");
-      const url="https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent?key="+encodeURIComponent(cfg.geminiApiKey.trim());
-      const sysPrompt=typeof cfg.systemPrompt==="string"&&cfg.systemPrompt.trim()?cfg.systemPrompt.trim():"请把下面这段英文工作记录翻成极简、接地气的中文大白话，就像同事在旁边直接口头告诉你他正在干嘛。要求：1) 用最简单通俗的日常短句，绝对不要翻译腔和书面长难句（别用“触发”“揭示”“针对…进行”“呈现”“访问冲突”“归档”这类生硬词汇）；2) 保留文件名、路径、命令和常用英文简称（如 API、UI、JSON、Git）；3) 只输出译文，不要加任何前缀或解释。";
-      const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({systemInstruction:{parts:[{text:sysPrompt}]},contents:[{role:"user",parts:[{text:q}]}],generationConfig:{temperature:0.25}}),signal:AbortSignal.timeout(10000)});
-      if(r.ok){const j=await r.json();const out=j?.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("").trim();if(out)return out;}
-    }catch{}
+    const sysPrompt=typeof cfg.systemPrompt==="string"&&cfg.systemPrompt.trim()?cfg.systemPrompt.trim():"请将这段英文工作思考内容翻译成简洁、直白、好懂的简体中文。要求：1) 忠实保留原意，用清楚自然的日常中文表达，不要生硬的直译腔，也不要刻意套用过度随意的网络口语；2) 保留文件名、路径、命令参数、代码标识符、反引号内容以及常见英文缩写（如 API、UI、JSON、Git）；3) 只输出译文，不要加额外解释。";
+    const models=[...new Set([cfg.geminiModel||"gemini-3.8-flash","gemini-3.5-flash","gemini-flash-lite-latest"])];
+    for(const mName of models){
+      try{
+        const url="https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(mName)+":generateContent?key="+encodeURIComponent(cfg.geminiApiKey.trim());
+        const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({systemInstruction:{parts:[{text:sysPrompt}]},contents:[{role:"user",parts:[{text:q}]}],generationConfig:{temperature:0.2}}),signal:AbortSignal.timeout(5500)});
+        if(r.ok){const j=await r.json();const out=j?.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("").trim();if(out)return out;}
+      }catch{}
+    }
   }
   const m=__t3zhSrvMask(q),pq=__t3zhSrvPre(m.text);
   try{const r=await fetch("https://aidemo.youdao.com/trans",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({q:pq,from:"en",to:"zh-CHS"}),signal:AbortSignal.timeout(6000)});if(r.ok){const j=await r.json();if(Array.isArray(j?.translation)&&j.translation[0])return __t3zhSrvPost(j.translation.join("\\n"),m.slots);}}catch{}
