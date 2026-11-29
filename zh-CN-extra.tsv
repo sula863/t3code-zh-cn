@@ -3795,3 +3795,10 @@ Quit shortcut behavior	退出快捷键行为
 Language	语言
 Ask before deleting a thread and its chat history.	删除会话及其聊天记录前询问。
 Diffs & pull requests	差异与拉取请求
+Created thread · 	已创建会话 · 
+Read thread “	已读取会话“
+Failed to read thread “	读取会话失败“
+Declined to read thread “	已拒绝读取会话“
+Stopped reading thread “	已停止读取会话“
+Reading thread “	正在读取会话“
+Context compacted 	上下文已压缩 

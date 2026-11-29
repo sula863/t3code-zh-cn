@@ -5133,5 +5133,12 @@
   "${0} did not confirm the message within 60 seconds.": "${0} 未在 60 秒内确认消息。",
   "This device is waiting for approval on the host.": "此设备正在等待主机批准。",
   "Approve this device on ${0}. It shows code ${1}.": "请在 ${0} 上批准此设备，其显示的验证码为 ${1}。",
-  "Reaches every repository your Atlassian account can. Give it read and write access to repositories and pull requests, plus read:user:bitbucket and read:workspace:bitbucket.": "可访问你的 Atlassian 账户有权访问的所有仓库。请授予仓库和拉取请求的读写权限，以及 read:user:bitbucket 和 read:workspace:bitbucket 权限。"
+  "Reaches every repository your Atlassian account can. Give it read and write access to repositories and pull requests, plus read:user:bitbucket and read:workspace:bitbucket.": "可访问你的 Atlassian 账户有权访问的所有仓库。请授予仓库和拉取请求的读写权限，以及 read:user:bitbucket 和 read:workspace:bitbucket 权限。",
+  "Created thread · ": "已创建会话 · ",
+  "Read thread “": "已读取会话“",
+  "Failed to read thread “": "读取会话失败“",
+  "Declined to read thread “": "已拒绝读取会话“",
+  "Stopped reading thread “": "已停止读取会话“",
+  "Reading thread “": "正在读取会话“",
+  "Context compacted ": "上下文已压缩 "
 }

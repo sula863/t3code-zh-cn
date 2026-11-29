@@ -226,7 +226,11 @@ export function localizeArchive(buffer, rules) {
   let count = 0, nativeMessageCount = 0;
   const clients = a.entries.filter(isClientAsset);
   const nativeFile = base => clients.find(item => chunkBase(item.path) === base);
-  const english = nativeFile('en'), chinese = nativeFile('zh'), messages = nativeFile('messages');
+  const english = nativeFile('en'), chinese = nativeFile('zh'), messages = nativeFile('messages') || clients.find(item => {
+    const s = a.read(item.path).toString('utf8');
+    if (!s.includes('lookupTranslation') || !s.includes('sourceLocale') || !s.includes('$format')) return false;
+    try { nativeRuntimeEdits(s, './zh.js'); return true; } catch { return false; }
+  });
   let nativeCatalogImport;
   if (english && chinese && messages && english.path.slice(0,english.path.lastIndexOf('/')) === chinese.path.slice(0,chinese.path.lastIndexOf('/')) && chinese.path.slice(0,chinese.path.lastIndexOf('/')) === messages.path.slice(0,messages.path.lastIndexOf('/'))) {
     const en = catalogNodes(parser.parse(a.read(english.path).toString('utf8'),{sourceType:'module'}));
