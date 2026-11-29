@@ -180,6 +180,64 @@ export function candidates(source, literalAllowList = [], displayMaps = [], { lo
   visit(ast);
   return result;
 }
+// Wrap reasoning markdown render sites with debounced, cached client-side translation.
+function reasoningTranslationEdits(source) {
+  if (!source.includes('`reasoning`') || !source.includes('`Thought`') || source.includes('__t3zhReasoningMd')) return [];
+  const ast = parser.parse(source, { sourceType: 'module' });
+  const reactIds = new Set();
+  const jsxSites = [];
+  let mdComp = null, jsxCallee = null;
+  function walk(node, inReasoningBranch) {
+    if (!node || typeof node !== 'object') return;
+    if (node.type === 'MemberExpression' && !node.computed && node.object?.type === 'Identifier' && (node.property?.name === 'useState' || node.property?.name === 'useEffect')) {
+      reactIds.add(node.object.name);
+    }
+    if (node.type === 'CallExpression' && node.arguments.length >= 2 && node.arguments[0]?.type === 'Identifier' && node.arguments[1]?.type === 'ObjectExpression') {
+      const calleeText = source.slice(node.callee.start, node.callee.end);
+      if (calleeText.includes('jsx')) {
+        const props = node.arguments[1];
+        const hasTextProp = props.properties.some(p => p.type === 'ObjectProperty' && !p.computed && (p.key?.name ?? p.key?.value) === 'text');
+        const extProp = props.properties.find(p => p.type === 'ObjectProperty' && !p.computed && (p.key?.name ?? p.key?.value) === 'extensions');
+        const extText = extProp ? source.slice(extProp.value.start, extProp.value.end) : '';
+        const isReasoningExt = extText.includes('(`Thought`)') || extText.includes('(`Thinking`)') || extText.includes('("Thought")') || extText.includes('("Thinking")');
+        if (hasTextProp && (isReasoningExt || inReasoningBranch)) {
+          const name = node.arguments[0].name;
+          if (!mdComp) mdComp = name;
+          if (!jsxCallee) jsxCallee = calleeText;
+          if (mdComp === name) jsxSites.push(node.arguments[0]);
+        }
+      }
+    }
+    if (node.type === 'ConditionalExpression') {
+      const testText = source.slice(node.test.start, node.test.end);
+      const isReasoningCond = /===\s*['"`]reasoning['"`]/.test(testText) && testText.includes('.text');
+      walk(node.test, false);
+      walk(node.consequent, inReasoningBranch || isReasoningCond);
+      walk(node.alternate, inReasoningBranch);
+      return;
+    }
+    for (const [key, value] of Object.entries(node)) {
+      if (['loc', 'extra', 'comments', 'tokens'].includes(key)) continue;
+      if (Array.isArray(value)) for (const child of value) walk(child, inReasoningBranch);
+      else if (value && typeof value === 'object') walk(value, inReasoningBranch);
+    }
+  }
+  walk(ast, false);
+  if (reactIds.size !== 1 || !mdComp || !jsxCallee || !jsxSites.length) return [];
+  const reactId = [...reactIds][0];
+  const lastImport = ast.program.body.filter(n => n.type === 'ImportDeclaration').at(-1);
+  const insertPos = lastImport ? lastImport.end : 0;
+  const helper = `
+const __t3zhRC=new Map(),__t3zhRP=new Map();
+function __t3zhMask(s){const k=[],p=/\`[^\`]+\`|(?:[A-Za-z]:[\\\\/]|[.]{1,2}[\\\\/])?[A-Za-z0-9_.-]+(?:[\\\\/][A-Za-z0-9_.-]+)+|\\b[A-Za-z0-9_-]+\\.(?:mjs|cjs|js|ts|tsx|jsx|json|tsv|md|ps1|cmd|sh|asar|exe|log|png|html|css|yml|yaml|txt)\\b/g;return{text:s.replace(p,m=>{const t="T3TK"+k.length+"X";k.push(m);return t;}),slots:k};}
+function __t3zhUnmask(s,k){return s.replace(/T3TK(\\d+)X/gi,(m,i)=>k[Number(i)]??m);}
+async function __t3zhTrChunk(q){const m=__t3zhMask(q);try{const r=await fetch("https://aidemo.youdao.com/trans",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({q:m.text,from:"en",to:"zh-CHS"}),signal:AbortSignal.timeout(6000)});if(r.ok){const j=await r.json();if(Array.isArray(j?.translation)&&j.translation[0])return __t3zhUnmask(j.translation.join("\\n"),m.slots);}}catch{}try{const r=await fetch("https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh-CN&dt=t&q="+encodeURIComponent(m.text),{signal:AbortSignal.timeout(6000)});if(r.ok){const j=await r.json();if(Array.isArray(j?.[0]))return __t3zhUnmask(j[0].map(x=>x?.[0]||"").join(""),m.slots);}}catch{}return null;}
+function __t3zhTr(raw){if(__t3zhRC.has(raw))return Promise.resolve(__t3zhRC.get(raw));if(__t3zhRP.has(raw))return __t3zhRP.get(raw);const p=(async()=>{const lines=raw.split("\\n"),parts=[];let buf="";for(const ln of lines){if(buf&&buf.length+ln.length+1>1400){parts.push(buf);buf=ln;}else buf=buf?buf+"\\n"+ln:ln;}if(buf)parts.push(buf);const out=[];for(const pt of parts){if(!/[A-Za-z]{3,}/.test(pt)){out.push(pt);continue;}const t=await __t3zhTrChunk(pt);if(!t)return null;out.push(t);}const res=out.join("\\n");if(__t3zhRC.size>=500)__t3zhRC.delete(__t3zhRC.keys().next().value);__t3zhRC.set(raw,res);return res;})().finally(()=>__t3zhRP.delete(raw));__t3zhRP.set(raw,p);return p;}
+function __t3zhReasoningMd(props){const raw=props?.text,disabled=typeof localStorage<"u"&&localStorage.getItem("t3zh:translate-reasoning")==="0",need=!disabled&&typeof raw==="string"&&raw.trim().length>12&&/[A-Za-z]{3,}/.test(raw)&&((raw.match(/[\\u4e00-\\u9fff]/g)?.length||0)/raw.length)<0.25,[zh,setZh]=${reactId}.useState(()=>need?__t3zhRC.get(raw)??null:null);${reactId}.useEffect(()=>{if(!need){setZh(null);return;}const hit=__t3zhRC.get(raw);if(hit){setZh(hit);return;}let stop=!1;const timer=setTimeout(()=>{__t3zhTr(raw).then(res=>{if(!stop&&res)setZh(res);});},450);return()=>{stop=!0;clearTimeout(timer);};},[raw,need]);return (${jsxCallee})(${mdComp},Object.assign({},props,{text:need&&zh?zh:raw}));}
+`;
+  return [{ start: insertPos, end: insertPos, replacement: helper }, ...jsxSites.map(n => ({ start: n.start, end: n.end, replacement: '__t3zhReasoningMd' }))];
+}
+
 // Chunk file names carry a content hash (e.g. "SettingsPanels-BNss_vkZ.js"); rules are keyed by the stable part.
 export const chunkBase = file => file.split('/').pop().replace(/-[A-Za-z0-9_-]{8}\.js$/, '');
 export function translate(source, dictionary, literalAllowList = [], displayMaps = [], formatter = null, options = {}) {
@@ -187,6 +245,7 @@ export function translate(source, dictionary, literalAllowList = [], displayMaps
   const edits = allCandidates.filter(e => Object.hasOwn(dictionary, e.value));
   const untranslated = allCandidates.filter(e => !Object.hasOwn(dictionary, e.value)).map(e => e.value);
   if (options.nativeCatalogImport) edits.push(...nativeRuntimeEdits(source, options.nativeCatalogImport));
+  if (options.translateReasoning) edits.push(...reasoningTranslationEdits(source));
   if (formatter) {
     const ast = parser.parse(source, { sourceType: 'module' });
     const targets = ast.program.body.filter(n => n.type === 'FunctionDeclaration' && n.id?.name === formatter.functionName);
@@ -256,7 +315,7 @@ export function localizeArchive(buffer, rules) {
         return located ? [{ ...located, labels: spec.labels }] : [];
       });
       if (matches.length > 1) throw Error('显示名称函数存在多个匹配规则');
-      const t = translate(source, { ...dict, ...contextTranslations[base] }, literalOverrides[base] || [], displayMaps[base] || [], matches[0] || null, { localeCatalog: base === 'en', ...(item === messages && nativeCatalogImport ? {nativeCatalogImport} : {}) });
+      const t = translate(source, { ...dict, ...contextTranslations[base] }, literalOverrides[base] || [], displayMaps[base] || [], matches[0] || null, { localeCatalog: base === 'en', translateReasoning: true, ...(item === messages && nativeCatalogImport ? {nativeCatalogImport} : {}) });
       if (t.edits.length) {
         replacements.set(item.path, Buffer.from(t.output));
         count += t.edits.length;
