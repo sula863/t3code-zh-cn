@@ -155,7 +155,10 @@ test('any T3 Code build is localized: known text translated, unknown text kept i
   });
   const updated = fs.readFileSync(target);
   assert.match(success('status'), /英文资源（T3 Code 2\.0\.0）/);
-  assert.match(success('apply'), /1 个文件无法处理/);
+  const applyOut = success('apply');
+  assert.match(applyOut, /1 个文件无法处理/);
+  assert.match(applyOut, /未汉化提醒：检测到 1 条未收录的界面文案.*new \(1\)/);
+  assert.match(fs.readFileSync(path.join(data, 'untranslated-latest.tsv'), 'utf8'), /"Brand new feature"\tnew/);
   const text = chunk();
   assert.match(text, /light: "浅色"/);
   assert.match(text, /title: "你好"/);

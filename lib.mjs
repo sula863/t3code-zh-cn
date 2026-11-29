@@ -183,7 +183,9 @@ export function candidates(source, literalAllowList = [], displayMaps = [], { lo
 // Chunk file names carry a content hash (e.g. "SettingsPanels-BNss_vkZ.js"); rules are keyed by the stable part.
 export const chunkBase = file => file.split('/').pop().replace(/-[A-Za-z0-9_-]{8}\.js$/, '');
 export function translate(source, dictionary, literalAllowList = [], displayMaps = [], formatter = null, options = {}) {
-  const edits = candidates(source, literalAllowList, displayMaps, options).filter(e => Object.hasOwn(dictionary, e.value));
+  const allCandidates = candidates(source, literalAllowList, displayMaps, options);
+  const edits = allCandidates.filter(e => Object.hasOwn(dictionary, e.value));
+  const untranslated = allCandidates.filter(e => !Object.hasOwn(dictionary, e.value)).map(e => e.value);
   if (options.nativeCatalogImport) edits.push(...nativeRuntimeEdits(source, options.nativeCatalogImport));
   if (formatter) {
     const ast = parser.parse(source, { sourceType: 'module' });
@@ -205,7 +207,7 @@ export function translate(source, dictionary, literalAllowList = [], displayMaps
     output = output.slice(0, e.start) + replacement + output.slice(e.end);
   }
   if (edits.length) parser.parse(output, { sourceType: 'module' });
-  return { output, edits };
+  return { output, edits, untranslated };
 }
 
 // Locate the command-label function by its content instead of its minified name.
@@ -222,7 +224,7 @@ export const isClientAsset = ({ path, entry }) => path.startsWith('apps/server/d
 // a chunk that cannot be processed is left untouched and reported in `skipped`.
 export function localizeArchive(buffer, rules) {
   const { dict, literalOverrides, displayMaps, formatters, contextTranslations } = rules;
-  const a = archive(buffer), replacements = new Map(), skipped = [];
+  const a = archive(buffer), replacements = new Map(), skipped = [], missing = new Map();
   let count = 0, nativeMessageCount = 0;
   const clients = a.entries.filter(isClientAsset);
   const nativeFile = base => clients.find(item => chunkBase(item.path) === base);
@@ -231,13 +233,16 @@ export function localizeArchive(buffer, rules) {
     if (!s.includes('lookupTranslation') || !s.includes('sourceLocale') || !s.includes('$format')) return false;
     try { nativeRuntimeEdits(s, './zh.js'); return true; } catch { return false; }
   });
-  let nativeCatalogImport;
+  let nativeCatalogImport, nativeStatus = (english || chinese) ? (messages ? 'incomplete-catalog' : 'missing-runtime') : 'none';
   if (english && chinese && messages && english.path.slice(0,english.path.lastIndexOf('/')) === chinese.path.slice(0,chinese.path.lastIndexOf('/')) && chinese.path.slice(0,chinese.path.lastIndexOf('/')) === messages.path.slice(0,messages.path.lastIndexOf('/'))) {
     const en = catalogNodes(parser.parse(a.read(english.path).toString('utf8'),{sourceType:'module'}));
     const zh = catalogNodes(parser.parse(a.read(chinese.path).toString('utf8'),{sourceType:'module'}));
     const shared = [...en.keys()].filter(key => zh.has(key));
     if (shared.length && shared.length === en.size && en.size === zh.size) nativeCatalogImport = './' + chinese.path.split('/').pop();
-    if (nativeCatalogImport) nativeMessageCount = shared.length;
+    if (nativeCatalogImport) {
+      nativeMessageCount = shared.length;
+      nativeStatus = 'ok';
+    }
   }
   for (const item of clients) {
     const base = chunkBase(item.path);
@@ -256,12 +261,19 @@ export function localizeArchive(buffer, rules) {
         replacements.set(item.path, Buffer.from(t.output));
         count += t.edits.length;
       }
+      if (!(base === 'en' && nativeCatalogImport)) {
+        for (const value of t.untranslated) if (!missing.has(value)) missing.set(value, base);
+      }
     } catch (error) {
       skipped.push({ path: item.path, reason: error.message });
-      if (item === messages) nativeMessageCount = 0;
+      if (item === messages) {
+        nativeMessageCount = 0;
+        nativeStatus = 'runtime-error';
+      }
     }
   }
-  if (!replacements.size) return { patched: null, fileCount: 0, count, skipped };
+  const untranslated = [...missing.entries()].map(([value, base]) => ({ value, base }));
+  if (!replacements.size) return { patched: null, fileCount: 0, count, skipped, untranslated, nativeStatus };
   const patched = rebuild(buffer, replacements), verified = archive(patched);
   // Every other packed resource must be byte-for-byte identical.
   for (const { path, entry } of a.entries) {
@@ -269,7 +281,7 @@ export function localizeArchive(buffer, rules) {
     const expected = replacements.get(path) ?? a.read(path);
     if (!verified.read(path).equals(expected)) throw Error('重建资源校验失败：' + path);
   }
-  return { patched, fileCount: replacements.size, count, skipped, nativeMessageCount };
+  return { patched, fileCount: replacements.size, count, skipped, nativeMessageCount, untranslated, nativeStatus };
 }
 
 export const PATCH_MARKER = '__t3zhCommandLabels';

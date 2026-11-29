@@ -114,7 +114,14 @@ try {
     const patchedSha256 = sha(result.patched);
     console.log(`扫描完成：T3 Code ${version}，${result.fileCount} 个界面文件，${result.count} 处中文替换。未收录的文字保留英文。`);
     if (result.nativeMessageCount) console.log(`已接入此构建的 ${result.nativeMessageCount} 条原生中文消息，支持动态插值和默认英语模式；此数量不计入上面的静态替换数。`);
+    else if (result.nativeStatus && result.nativeStatus !== 'none') console.log('提示：此构建的原生中文消息运行时未接入（' + result.nativeStatus + '），动态消息将暂保留英文，其余界面已尽量汉化。');
     if (result.skipped.length) console.log(`另有 ${result.skipped.length} 个文件无法处理，已保持原样：` + result.skipped.map(s => path.basename(s.path)).join('、'));
+    if (result.untranslated?.length) {
+      const counts = new Map();
+      for (const item of result.untranslated) counts.set(item.base, (counts.get(item.base) || 0) + 1);
+      const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([b, n]) => `${b} (${n})`).join('、');
+      console.log(`未汉化提醒：检测到 ${result.untranslated.length} 条未收录的界面文案（暂保留英文），主要分布在：${top}。`);
+    }
     if (mode === 'apply') {
       ensureClosed(installDir);
       const backup = backupPath(currentHash);
@@ -125,11 +132,17 @@ try {
       const record = {
         status: 'prepared', version, commit, target,
         originalSha256: currentHash, patchedSha256, dictionarySha256, rulesSha256,
-        fileCount: result.fileCount, replacementCount: result.count, nativeMessageCount: result.nativeMessageCount || 0, preparedAt: new Date().toISOString()
+        fileCount: result.fileCount, replacementCount: result.count, nativeMessageCount: result.nativeMessageCount || 0,
+        untranslatedCount: result.untranslated?.length || 0, preparedAt: new Date().toISOString()
       };
       atomicJson(stateFile, record);
       swap(result.patched, currentHash);
       atomicJson(stateFile, { ...record, status: 'applied', appliedAt: new Date().toISOString() });
+      if (result.untranslated?.length) {
+        const reportFile = path.join(dataRoot, 'untranslated-latest.tsv');
+        fs.writeFileSync(reportFile, result.untranslated.map(u => JSON.stringify(u.value) + '\t' + u.base).join('\n') + '\n');
+        console.log('未汉化清单已保存：' + reportFile);
+      }
       console.log('中文补丁已安装。现在可以从原来的快捷方式正常启动 T3 Code。\n备份和状态目录：' + dataRoot);
       console.log(process.env.T3ZH_CLI === '1'
         ? '恢复命令：t3code-zh-cn restore --install-dir ' + JSON.stringify(installDir) + ' --data-dir ' + JSON.stringify(dataRoot) + '\n未全局安装时：npx t3code-zh-cn@latest restore（使用相同的 --install-dir 和 --data-dir）。'
