@@ -323,7 +323,8 @@ async function __t3zhSrvTranslate(q){
     try{
       const model=encodeURIComponent(cfg.geminiModel||"gemini-flash-lite-latest");
       const url="https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent?key="+encodeURIComponent(cfg.geminiApiKey.trim());
-      const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({systemInstruction:{parts:[{text:"你是嵌入在开发者工具里的翻译助手。请将这段英文工作思考摘要翻译成通俗、自然、流畅的简体中文，像母语工程师在汇报进度一样自然。要求：1) 保留所有文件名、路径、命令参数、代码标识符、反引号片段以及常见英文技术缩写；2) 不要使用生硬直译腔；3) 直接输出译文，不要加任何额外说明。"}]},contents:[{role:"user",parts:[{text:q}]}],generationConfig:{temperature:0.2}}),signal:AbortSignal.timeout(10000)});
+      const sysPrompt=typeof cfg.systemPrompt==="string"&&cfg.systemPrompt.trim()?cfg.systemPrompt.trim():"请把下面这段英文工作记录翻成极简、接地气的中文大白话，就像同事在旁边直接口头告诉你他正在干嘛。要求：1) 用最简单通俗的日常短句，绝对不要翻译腔和书面长难句（别用“触发”“揭示”“针对…进行”“呈现”“访问冲突”“归档”这类生硬词汇）；2) 保留文件名、路径、命令和常用英文简称（如 API、UI、JSON、Git）；3) 只输出译文，不要加任何前缀或解释。";
+      const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({systemInstruction:{parts:[{text:sysPrompt}]},contents:[{role:"user",parts:[{text:q}]}],generationConfig:{temperature:0.25}}),signal:AbortSignal.timeout(10000)});
       if(r.ok){const j=await r.json();const out=j?.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("").trim();if(out)return out;}
     }catch{}
   }
