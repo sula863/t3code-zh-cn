@@ -1,6 +1,46 @@
 import crypto from 'node:crypto';
 import parser from './vendor/babel-parser.cjs';
 
+export const TRANSLATION_MODES = {
+  free: { label: '免费自动翻译（免配置，内置术语纠偏）' },
+  gemini: { label: 'Gemini 大模型 API（翻译最自然，需自备 Key）' },
+  openai: { label: 'OpenAI 兼容接口（DeepSeek / SiliconFlow / Ollama 等）' },
+  off: { label: '关闭思考过程翻译（仅汉化固定界面）' }
+};
+
+export const TRANSLATION_STYLES = {
+  plain: {
+    label: '简洁直白（默认，忠实原意、清楚好懂）',
+    prompt: '请将这段英文工作思考内容翻译成简洁、直白、好懂的简体中文。要求：1) 忠实保留原意，用清楚自然的日常中文表达，不要生硬的直译腔，也不要刻意套用过度随意的网络口语；2) 保留文件名、路径、命令参数、代码标识符、反引号内容以及常见英文缩写（如 API、UI、JSON、Git）；3) 只输出译文，不要加额外解释。'
+  },
+  colloquial: {
+    label: '接地气大白话（像同事口头汇报）',
+    prompt: '请把下面这段英文工作记录翻成极简、接地气的中文大白话，就像同事在旁边直接口头告诉你他正在干嘛。要求：1) 用日常口语短句，不要翻译腔和书面长难句；2) 保留文件名、路径、命令和常用英文简称；3) 只输出译文，不要加额外解释。'
+  },
+  concise: {
+    label: '超精简要点（1~2 句概括核心动作）',
+    prompt: '请把下面这段英文工作思考提炼翻译为1到2句极简中文要点，直接说清在查什么、准备做什么或结论是什么。保留关键文件名、路径和英文缩写，不加任何前缀或解释。'
+  },
+  technical: {
+    label: '专业准确（保留完整技术细节与严谨表述）',
+    prompt: '请将这段英文工作思考内容准确翻译为专业、规范的简体中文技术表述。保留所有文件名、路径、命令、变量名和英文技术术语，保持严谨逻辑，只输出译文，不加额外说明。'
+  }
+};
+
+export function defaultTranslatorConfig(overrides = {}) {
+  return {
+    mode: 'free',
+    style: 'plain',
+    geminiApiKey: '',
+    geminiModel: 'gemini-3.8-flash',
+    openaiBaseUrl: '',
+    openaiApiKey: '',
+    openaiModel: '',
+    systemPrompt: '',
+    ...overrides
+  };
+}
+
 export const sha = b => crypto.createHash('sha256').update(b).digest('hex');
 export function archive(buffer) {
   const headerSize = buffer.readUInt32LE(4);
@@ -241,7 +281,7 @@ function __t3zhMask(s){const k=[],p=/\`[^\`]+\`|(?:[A-Za-z]:[\\\\/]|[.]{1,2}[\\\
 function __t3zhUnmask(s,k){return s.replace(/T3TK(\\d+)X/gi,(m,i)=>k[Number(i)]??m);}
 async function __t3zhTrChunk(q){const m=__t3zhMask(q);if(typeof location<"u"&&/^https?:/.test(location.protocol)){try{const r=await fetch("/__t3zh/translate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({q}),signal:AbortSignal.timeout(8000)});if(r.ok){const j=await r.json();if(typeof j?.text==="string"&&j.text.trim())return j.text;}}catch{}}try{const r=await fetch("https://aidemo.youdao.com/trans",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({q:m.text,from:"en",to:"zh-CHS"}),signal:AbortSignal.timeout(6000)});if(r.ok){const j=await r.json();if(Array.isArray(j?.translation)&&j.translation[0])return __t3zhUnmask(j.translation.join("\\n"),m.slots);}}catch{}try{const r=await fetch("https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh-CN&dt=t&q="+encodeURIComponent(m.text),{signal:AbortSignal.timeout(6000)});if(r.ok){const j=await r.json();if(Array.isArray(j?.[0]))return __t3zhUnmask(j[0].map(x=>x?.[0]||"").join(""),m.slots);}}catch{}return null;}
 function __t3zhTr(raw){if(__t3zhRC.has(raw))return Promise.resolve(__t3zhRC.get(raw));if(__t3zhRP.has(raw))return __t3zhRP.get(raw);const p=(async()=>{const segs=[];for(const ln of raw.split("\\n")){if(ln.length<=450){segs.push(ln);}else{let b="";for(const s of ln.split(/(?<=[.!?])\\s+/)){if(b&&b.length+s.length+1>450){segs.push(b);b=s;}else b=b?b+" "+s:s;}if(b)segs.push(b);}}const parts=[];let buf="";for(const ln of segs){if(buf&&buf.length+ln.length+1>450){parts.push(buf);buf=ln;}else buf=buf?buf+"\\n"+ln:ln;}if(buf)parts.push(buf);const out=[];for(const pt of parts){if(!/[A-Za-z]{3,}/.test(pt)){out.push(pt);continue;}const t=await __t3zhTrChunk(pt);if(!t)return null;out.push(t);}const res=out.join("\\n");__t3zhSave(raw,res);return res;})().finally(()=>__t3zhRP.delete(raw));__t3zhRP.set(raw,p);return p;}
-function __t3zhReasoningMd(props){const raw=props?.text,disabled=typeof localStorage<"u"&&localStorage.getItem("t3zh:translate-reasoning")==="0",need=!disabled&&typeof raw==="string"&&raw.trim().length>12&&/[A-Za-z]{3,}/.test(raw)&&((raw.match(/[\\u4e00-\\u9fff]/g)?.length||0)/raw.length)<0.25,[zh,setZh]=${reactId}.useState(()=>need?__t3zhRC.get(raw)??null:null);${reactId}.useEffect(()=>{if(!need){setZh(null);return;}const hit=__t3zhRC.get(raw);if(hit){setZh(hit);return;}let stop=!1;const timer=setTimeout(()=>{__t3zhTr(raw).then(res=>{if(!stop&&res)setZh(res);});},props?.isStreaming?1200:250);return()=>{stop=!0;clearTimeout(timer);};},[raw,need,props?.isStreaming]);return (${jsxCallee})(${mdComp},Object.assign({},props,{text:need&&zh?zh:raw}));}
+function __t3zhReasoningMd(props){const raw=props?.text,disabled=globalThis.__t3zhReasoningEnabled===!1||(typeof localStorage<"u"&&localStorage.getItem("t3zh:translate-reasoning")==="0"),need=!disabled&&typeof raw==="string"&&raw.trim().length>12&&/[A-Za-z]{3,}/.test(raw)&&((raw.match(/[\\u4e00-\\u9fff]/g)?.length||0)/raw.length)<0.25,[zh,setZh]=${reactId}.useState(()=>need?__t3zhRC.get(raw)??null:null);${reactId}.useEffect(()=>{if(!need){setZh(null);return;}const hit=__t3zhRC.get(raw);if(hit){setZh(hit);return;}let stop=!1;const timer=setTimeout(()=>{__t3zhTr(raw).then(res=>{if(!stop&&res)setZh(res);});},props?.isStreaming?1200:250);return()=>{stop=!0;clearTimeout(timer);};},[raw,need,props?.isStreaming]);return (${jsxCallee})(${mdComp},Object.assign({},props,{text:need&&zh?zh:raw}));}
 `;
   return [{ start: insertPos, end: insertPos, replacement: helper }, ...jsxSites.map(n => ({ start: n.start, end: n.end, replacement: '__t3zhReasoningMd' }))];
 }
@@ -312,15 +352,18 @@ function hotServerRoutes(source, hotExtraPaths = [], translatorConfigPath = '') 
   const helper = `import * as __t3zhFs from "node:fs";
 const __t3zhExtraFiles=${JSON.stringify(hotExtraPaths)};
 const __t3zhCfgFile=${JSON.stringify(translatorConfigPath)};
+const __t3zhStyles=${JSON.stringify(Object.fromEntries(Object.entries(TRANSLATION_STYLES).map(([k, v]) => [k, v.prompt])))};
 function __t3zhReadExtra(){const d={};for(const f of __t3zhExtraFiles){try{for(const ln of __t3zhFs.readFileSync(f,"utf8").split(/\\r?\\n/)){if(!ln)continue;const p=ln.indexOf("\\t");if(p>0)d[ln.slice(0,p)]=ln.slice(p+1);}}catch{}}return d;}
 function __t3zhReadCfg(){if(!__t3zhCfgFile)return null;try{return JSON.parse(__t3zhFs.readFileSync(__t3zhCfgFile,"utf8"));}catch{return null;}}
 function __t3zhSrvMask(s){const k=[],p=/\`[^\`]+\`|(?:[A-Za-z]:[\\\\/]|[.]{1,2}[\\\\/])?[A-Za-z0-9_.-]+(?:[\\\\/][A-Za-z0-9_.-]+)+|\\b[A-Za-z0-9_-]+\\.(?:mjs|cjs|js|ts|tsx|jsx|json|tsv|md|ps1|cmd|sh|asar|exe|log|png|html|css|yml|yaml|txt)\\b|--[a-z0-9-]+|\\b(?:API|UI|CLI|JSON|TSV|AST|DOM|HTTP|HTTPS|CORS|CSP|SHA256|UTF-8|Electron|React|Windows|Node\\.js)\\b/g;return{text:s.replace(p,m=>{const t="T3TK"+k.length+"X";k.push(m);return t;}),slots:k};}
 function __t3zhSrvPre(s){return s.replace(/\\btangent\\b/gi,"side topic").replace(/\\bshutdowns?\\b/gi,"exits").replace(/\\bmonologue\\b/gi,"thinking").replace(/\\bdirectives?\\b/gi,"instructions");}
 function __t3zhSrvPost(s,k){return s.replace(/T3TK(\\d+)X/gi,(m,i)=>k[Number(i)]??m).replace(/切线/g,"偏离主题的支线").replace(/周期性关机/g,"反复退出").replace(/关机/g,"退出").replace(/呈现/g,"渲染").replace(/打包归档|虚拟归档|归档/g,"资源包").replace(/索引偏移不匹配/g,"偏移索引错位");}
 async function __t3zhSrvTranslate(q){
-  const cfg=__t3zhReadCfg();
-  if(cfg?.geminiApiKey){
-    const sysPrompt=typeof cfg.systemPrompt==="string"&&cfg.systemPrompt.trim()?cfg.systemPrompt.trim():"请将这段英文工作思考内容翻译成简洁、直白、好懂的简体中文。要求：1) 忠实保留原意，用清楚自然的日常中文表达，不要生硬的直译腔，也不要刻意套用过度随意的网络口语；2) 保留文件名、路径、命令参数、代码标识符、反引号内容以及常见英文缩写（如 API、UI、JSON、Git）；3) 只输出译文，不要加额外解释。";
+  const cfg=__t3zhReadCfg()||{};
+  const mode=cfg.mode||(cfg.geminiApiKey?"gemini":cfg.openaiApiKey?"openai":"free");
+  if(mode==="off"||cfg.enabled===false)return null;
+  const sysPrompt=typeof cfg.systemPrompt==="string"&&cfg.systemPrompt.trim()?cfg.systemPrompt.trim():(__t3zhStyles[cfg.style]||__t3zhStyles.plain);
+  if(mode==="gemini"&&cfg.geminiApiKey){
     const models=[...new Set([cfg.geminiModel||"gemini-3.8-flash","gemini-3.5-flash","gemini-flash-lite-latest"])];
     for(const mName of models){
       try{
@@ -330,6 +373,13 @@ async function __t3zhSrvTranslate(q){
       }catch{}
     }
   }
+  if(mode==="openai"&&cfg.openaiApiKey){
+    try{
+      const base=(cfg.openaiBaseUrl||"https://api.openai.com/v1").replace(/\\/+$/,"");
+      const r=await fetch(base+"/chat/completions",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+cfg.openaiApiKey.trim()},body:JSON.stringify({model:cfg.openaiModel||"gpt-4o-mini",temperature:0.2,messages:[{role:"system",content:sysPrompt},{role:"user",content:q}]}),signal:AbortSignal.timeout(8000)});
+      if(r.ok){const j=await r.json();const out=j?.choices?.[0]?.message?.content?.trim();if(out)return out;}
+    }catch{}
+  }
   const m=__t3zhSrvMask(q),pq=__t3zhSrvPre(m.text);
   try{const r=await fetch("https://aidemo.youdao.com/trans",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({q:pq,from:"en",to:"zh-CHS"}),signal:AbortSignal.timeout(6000)});if(r.ok){const j=await r.json();if(Array.isArray(j?.translation)&&j.translation[0])return __t3zhSrvPost(j.translation.join("\\n"),m.slots);}}catch{}
   try{const r=await fetch("https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh-CN&dt=t&q="+encodeURIComponent(pq),{signal:AbortSignal.timeout(6000)});if(r.ok){const j=await r.json();if(Array.isArray(j?.[0]))return __t3zhSrvPost(j[0].map(x=>x?.[0]||"").join(""),m.slots);}}catch{}
@@ -338,7 +388,9 @@ async function __t3zhSrvTranslate(q){
 function __t3zhHandleReq(req,res){
   const p=(req.url||"").split("?")[0];
   if(p==="/__t3zh/extra.js"){
-    const js="globalThis.__t3zhHotDict=Object.assign(Object.create(null),"+JSON.stringify(__t3zhReadExtra())+");\\n";
+    const cfg=__t3zhReadCfg()||{};
+    const enabled=cfg.mode!=="off"&&cfg.enabled!==false;
+    const js="globalThis.__t3zhReasoningEnabled="+enabled+";globalThis.__t3zhHotDict=Object.assign(Object.create(null),"+JSON.stringify(__t3zhReadExtra())+");\\n";
     res.writeHead(200,{"Content-Type":"application/javascript; charset=utf-8","Cache-Control":"no-store"});
     res.end(js);
     return;

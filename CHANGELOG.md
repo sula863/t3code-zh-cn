@@ -1,5 +1,16 @@
 # 更新记录
 
+## 0.1.0
+
+- 基于上游 `0.0.5` 发布增强版：兼容 T3 Code `0.1.12` ~ `0.1.14-nightly`（包含 `T3 Code (Nightly).exe` 与 `T3 Code.exe`）。
+- 修复新版原生消息运行时合入 `diffRendering` 后的识别逻辑，重新接入 10,180 条原生中文消息。
+- 补充 `ReadOnlyThreadTimeline` 增量词条，并新增未汉化清单统计与 `untranslated-latest.tsv` 自动导出。
+- 新增 **词典 `Ctrl+R` 热刷新**：服务端注入 `/__t3zh/extra.js`，修改 `zh-CN-extra.tsv` 或 `live-extra.tsv` 后刷新页面即生效。
+- 新增 **“已思考”实时中文翻译**（服务端 `/__t3zh/translate` 代理）：
+  - 支持 `free`（免费自动翻译+术语纠偏）、`gemini`（支持 `gemini-3.8-flash` 及自动降级链）、`openai`（兼容接口）与 `off`（关闭）四种模式；
+  - 预设 `plain`（默认简洁直白）、`colloquial`（大白话）、`concise`（超精简）、`technical`（专业）四种风格，并支持 `translator.json` 的 `systemPrompt` 热自定义。
+- 新增 `config` 子命令与 `配置翻译.cmd`，支持交互向导与命令行一键切换模式/风格。
+
 ## 0.0.5
 
 - 适配 Windows 版 T3 Code 0.1.11（`59651c1761f6`），识别该构建配对的英文和中文消息目录，在显示阶段接入 9509 条原生中文消息。

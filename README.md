@@ -1,159 +1,139 @@
-# T3 Code 简体中文补丁
+# T3 Code 简体中文增强补丁
 
-给已安装的 T3 Code 桌面端一键汉化、一键恢复英文、一键更新汉化。自动探测安装目录，修改前备份原始资源，不修改聊天记录。
+> 基于 [Codepql/t3code-zh-cn](https://github.com/Codepql/t3code-zh-cn) 增强维护，专为 T3 Code 桌面端（含 Beta 与 Nightly）打造的一键汉化工具。修改前自动备份原版资源，不改动聊天记录和个人数据，支持一键恢复英文。
 
-工具会直接扫描当前安装的界面资源：在受支持的新构建中接入应用自带的简体中文消息目录，并用补充词典翻译其他已识别文案；未收录或无法识别的文字保留英文。选择汉化工具版本时，请参考下方的版本适配表。
+## 功能亮点
 
-## 版本适配表
+- **不锁版本号，兼容新版**：按语法树与词典动态扫描 `server.asar`（已适配 `0.1.8 ~ 0.1.14-nightly` 及后续版本）。即便 T3 Code 更新出新界面，也会先把已收录的界面与原生消息汉化，未收录部分保留英文并导出未汉化清单（`untranslated-latest.tsv`）。
+- **“已思考”实时中文翻译（可选）**：
+  - **免费自动翻译（默认，免配置）**：内置术语纠偏与有道 / Google 备胎，自动保留文件名、路径、命令参数和代码标识。
+  - **大模型 API 翻译（自备 Key）**：支持 Google **Gemini API**（默认 `gemini-3.8-flash`，高负载时自动降级 `gemini-3.5-flash` / `gemini-flash-lite-latest`）以及 **OpenAI 兼容接口**（DeepSeek、硅基流动、本地 Ollama 等）。
+  - **支持关闭**：可随时切为仅汉化固定界面，不发起任何在线请求。
+- **词典 `Ctrl+R` 热刷新**：新增或修改 [zh-CN-extra.tsv](zh-CN-extra.tsv)（或数据目录 `live-extra.tsv`）里的译文后，无需退出软件，在 T3 Code 界面按 `Ctrl+R` 刷新页面即可生效。
+- **预设多种翻译风格 + 支持自由定制**：默认采用**简洁直白**风格，也支持大白话、超精简要点、专业准确，或通过 `systemPrompt` 自定义任意语气。
 
-以下适配范围针对 Windows 版 T3 Code：
+---
 
-| 汉化工具版本 | T3 Code 版本 | 适配状态 |
-| --- | --- | --- |
-| `0.0.3` | `0.1.8`、`0.1.9` | 已验证 |
-| `0.0.4` | `0.1.10` | 已通过资源扫描及安装、更新、恢复副本验证 |
-| `0.0.5` | `0.1.8`、`0.1.9`、`0.1.10`、`0.1.11` | 旧版资源回归通过；`0.1.11` 原生消息渲染及安装、更新、恢复副本验证通过 |
+## 快速开始
 
-更早的 T3 Code 版本暂不支持。表中的汉化工具版本与 T3 Code 桌面应用版本是两套独立的版本号。
+> 汉化、恢复、更新前，请先保存工作并从系统托盘完全退出 T3 Code。修改翻译模式或风格（`config`）**无需退出软件**。
 
-T3 Code `0.1.11` 大量采用统一消息接口，建议使用汉化工具 `0.0.5` 或更新版本；`0.0.4` 在此版本上只能局部汉化。`0.0.5` 在默认英语模式下也能按消息哈希取用该构建的原生中文，保留变量、复数格式、上下文和未知消息回退，不修改账户或语言偏好。升级 T3 Code 后，如仍有英文或旧补丁提示已安装，请获取新版汉化工具并运行 `upgrade`；仅运行旧工具的 `apply` 不会下载新词典或规则。
+### 方式一：一键在线安装（推荐）
 
-资源验证通过不代表逐屏完全汉化或所有运行场景均已验证。终端输出、模型回答、用户内容和原生中文目录及补充词典均未收录的文字可能仍是英文。
-
-> 以下在线命令需维护者先将本仓库脚本推送到 GitHub `main`；npm 方式还需发布 `t3code-zh-cn`。本地验证方法见文末。
-
-先安装 T3 Code。汉化、恢复、更新前，保存工作并完全退出 T3 Code，包括托盘和 `t3` 命令行进程。
-
-## 方式一：npm / npx（推荐）
-
-需要 Node.js 18+ 和 npm。推荐直接使用 npx，无需下载仓库、无需全局安装。Windows PowerShell 和 macOS 终端使用相同命令。
-
-```sh
-# 一键汉化：自动备份原始资源
-npx t3code-zh-cn@latest apply
-
-# 一键恢复英文
-npx t3code-zh-cn@latest restore
-
-# 一键更新：获取最新 npm 包，再重新应用汉化
-npx t3code-zh-cn@latest upgrade
-```
-
-指定汉化工具版本（以 `0.0.5` 为例，适配 T3 Code `0.1.11` 并回归验证旧版资源；需维护者先发布对应 npm 版本，其他版本请参考上方适配表）：
-
-```sh
-# 一键汉化：使用指定版本并自动备份原始资源
-npx t3code-zh-cn@0.0.5 apply
-
-# 已汉化时：切换到指定版本的补丁
-npx t3code-zh-cn@0.0.5 upgrade
-```
-
-这里指定的是汉化工具版本，不会安装或降级 T3 Code 桌面应用。选择其他已发布的汉化工具版本时，请确认其对应的 T3 Code 兼容范围。
-
-也可以全局安装，获得固定命令：
-
-```sh
-npm install -g t3code-zh-cn
-
-t3code-zh-cn apply
-t3code-zh-cn restore
-t3code-zh-cn status
-```
-
-全局安装后，更新工具并更新汉化：
-
-```sh
-npm install -g t3code-zh-cn@latest
-t3code-zh-cn upgrade
-```
-
-`upgrade` 使用当前工具内的词典，不会自行下载 npm 新版本，所以更新时应使用 `npx ...@latest upgrade`，或先更新全局安装。安装 npm 包本身不会修改应用。
-
-### 命令与选项
-
-| 命令 | 作用 |
-| --- | --- |
-| `apply` | 备份原资源并应用中文补丁；相同补丁无需重复安装 |
-| `restore` | 校验备份并恢复原始英文资源 |
-| `upgrade` | 已汉化时先恢复，再应用当前工具中的补丁；未汉化时尝试安装 |
-| `check` | 只读扫描当前版本，显示可翻译的文件和替换数量，不修改应用 |
-| `status` | 查看当前状态和备份目录；不指定命令时的默认动作 |
-| `--help` | 显示帮助 |
-
-
-## 成功后怎么使用
-
-看到 `中文补丁已安装。` 后，从原来的快捷方式或应用图标正常启动 T3 Code，无需另找语言切换开关。恢复成功会提示 `已恢复原始英文资源`。
-
-只读检查成功会提示 `扫描完成` 和 `只读检查完成`；检查不会安装补丁。当前词典不保证覆盖所有文案，新版本新增的界面文字在词典更新前显示英文，反馈遗漏时请提供应用版本、原始英文、所在界面和截图。
-
-## 备份与更新说明
-
-上面的**在线脚本和 npm 两种方式使用同一个默认备份目录**，可以交替使用：
-
-- Windows：`%USERPROFILE%\.t3\localization\zh-CN`
-- macOS：`~/.t3/localization/zh-CN`
-
-其中 `backups/` 保存原始资源，`state.json` 记录补丁状态。不要删除、替换或从其他机器复制这两项。更新工具、清理 npx 缓存或清理脚本临时下载文件不会删除该目录。
-
-PowerShell 在线脚本可通过 `-DataDir` 自定义此目录；npm 入口使用 `--data-dir`。所有入口也支持环境变量 `T3ZH_DATA_DIR`。不同命令必须使用同一个数据目录才能找到原安装记录。
-
-**更新汉化和更新 T3 Code 是两回事。** T3 Code 自动更新后，新版本会覆盖中文补丁、恢复为英文；此时直接运行 `apply`（或 `npx t3code-zh-cn@latest upgrade` 获取最新词典）重新汉化即可，无需先恢复。`upgrade` 不会升级桌面应用。恢复时如果发现资源已被应用更新器或其他工具改动，会停止，避免旧备份覆盖新版应用。
-
-## 常见问题
-
-| 提示 | 处理方法 |
-| --- | --- |
-| 未找到安装目录 / 资源 | 确认已安装桌面端，使用上面的自定义安装路径参数。 |
-| 部分文字仍是英文 | 新版本新增的文字尚未收录，属正常现象；可反馈遗漏或等待词典更新后运行 `upgrade`。 |
-| 资源已含有中文补丁，但没有匹配的安装记录 | 数据目录不一致或记录丢失；为避免把已汉化文件当作原始备份，请重新安装 T3 Code 后再汉化。 |
-| 请先完全退出 T3 Code | 保存工作，退出窗口、托盘及 `t3` CLI 后重试。 |
-| 词典或翻译规则已更改 | 使用 `upgrade`，或先 `restore` 再 `apply`。 |
-| 没有安装记录 | 检查数据目录是否一致，是否删除或移动了 `state.json` 和 `backups/`。 |
-| 资源已更新或被修改，未执行恢复 | 不要用旧备份手工覆盖当前应用，先确认安装版本和当前资源来源。 |
-| 找不到可用运行时 / node.exe | 检查应用安装位置和运行时路径，或安装 Node.js 18+ 后使用 npm 方式。 |
-| npx 提示 npm 包不存在 | 确认维护者已发布包；未发布前可使用本地入口。 |
-
-## 开发与发布
-
-本地验证 npm 入口，无需先发布包：
-
-```sh
-npm run check
-npm test
-npm run pack:check
-node ./bin/t3code-zh-CN.mjs --help
-node ./bin/t3code-zh-CN.mjs check
-```
-
-验证全局安装的命令：
-
-```sh
-npm install -g .
-t3code-zh-cn --help
-```
-
-本地脚本入口为 Windows 的 `run.ps1` 和 macOS 的 `run.sh`。例如：
+**Windows PowerShell：**
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\run.ps1 check
+# 一键安装中文补丁
+irm https://raw.githubusercontent.com/sula863/t3code-zh-cn/main/install.ps1 | iex
+
+# 修改“已思考”翻译模式或风格（随时可运行，无需退出 T3 Code）
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/sula863/t3code-zh-cn/main/install.ps1))) config
+
+# 恢复原版英文
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/sula863/t3code-zh-cn/main/install.ps1))) restore
 ```
+
+**macOS / Linux：**
 
 ```sh
-sh ./run.sh check
+curl -fsSL https://raw.githubusercontent.com/sula863/t3code-zh-cn/main/install.sh | sh
 ```
 
-直接运行本地脚本或中文 `.cmd` 时，数据目录默认是补丁文件夹；如需与在线脚本/npm 共用备份，请设置 `T3ZH_DATA_DIR` 指向用户目录中的 `.t3/localization/zh-CN`。中文 `.cmd` 入口仍保留给下载整个仓库的 Windows 用户。
+### 方式二：下载仓库本地使用（适合经常微调词典）
 
-发布前在真实桌面应用上验证汉化、重启、恢复和更新，并确认 npm 打包清单不含个人数据、备份或应用安装包。将脚本推送到 GitHub `main` 后在线入口才可用；登录有发布权限的 npm 账号后执行：
+1. 克隆仓库或下载 ZIP 解压：
+   ```sh
+   git clone https://github.com/sula863/t3code-zh-cn.git
+   cd t3code-zh-cn
+   ```
+2. **Windows 用户**可直接双击：
+   - `汉化.cmd` — 首次安装中文补丁（交互式终端下会引导选择思考翻译模式与风格）
+   - `配置翻译.cmd` — 随时切换免费翻译 / Gemini / OpenAI 接口或预设风格
+   - `更新汉化.cmd` — 更新仓库词典或 T3 Code 升级后重新应用补丁
+   - `恢复英文.cmd` — 一键恢复原版英文
+   - `检查状态.cmd` — 查看当前补丁与翻译配置状态
+3. **命令行方式**（Node.js 18+）：
+   ```sh
+   node ./bin/t3code-zh-CN.mjs apply
+   node ./bin/t3code-zh-CN.mjs config
+   node ./bin/t3code-zh-CN.mjs upgrade
+   node ./bin/t3code-zh-CN.mjs check
+   node ./bin/t3code-zh-CN.mjs status
+   node ./bin/t3code-zh-CN.mjs restore
+   ```
+
+---
+
+## 选择思考翻译模式与风格
+
+运行 `apply`（首次交互式安装）或 `config` 时，你可以直接选择：
+
+### 1. 翻译模式
+
+| 模式 | `--mode` 参数 | 说明 |
+| --- | --- | --- |
+| 免费自动翻译（默认） | `free` | 无需 API Key，内置术语纠偏，优先有道、自动备胎 Google |
+| Gemini 大模型 | `gemini` | 翻译自然流畅；需自备 Google AI Studio Key（`--gemini-key`） |
+| OpenAI 兼容接口 | `openai` | 支持 DeepSeek / SiliconFlow / 本地 Ollama 等（`--openai-url` / `--openai-key` / `--openai-model`） |
+| 关闭思考翻译 | `off` | 仅汉化软件固定界面，不翻译动态思考文本，不发网络请求 |
+
+命令行一步配置示例：
 
 ```sh
-npm publish --access public
+# 切换为免费自动翻译（默认简洁风格）
+node ./bin/t3code-zh-CN.mjs config --mode free --style plain
+
+# 使用自己的 Gemini API Key（默认 gemini-3.8-flash）
+node ./bin/t3code-zh-CN.mjs config --mode gemini --gemini-key "AIza..." --style plain
+
+# 使用 OpenAI 兼容接口（例如 DeepSeek 或本地 Ollama）
+node ./bin/t3code-zh-CN.mjs config --mode openai --openai-url "https://api.deepseek.com/v1" --openai-key "sk-..." --openai-model "deepseek-chat"
+
+# 关闭思考过程翻译
+node ./bin/t3code-zh-CN.mjs config --mode off
 ```
 
-仓库中的 GitHub Actions 发布工作流需要一个名为 `NPM_TOKEN` 的 Actions secret。请在 npm 创建具有该包发布权限的 granular access token（如果账号启用了双因素认证，确保 token 允许发布），然后在 GitHub 仓库的 **Settings → Secrets and variables → Actions** 中保存为 `NPM_TOKEN`。工作流会将它作为 `NODE_AUTH_TOKEN` 传给 `npm publish`；不要把 token 写入仓库文件。首次发布完成后，也可以在 npm 包设置中配置 GitHub Actions trusted publisher，随后移除该 secret 并改用 OIDC 发布。
+### 2. 预设翻译风格（默认：`plain` 简洁直白）
 
-维护词典：编辑 `zh-CN.tsv` 或 `zh-CN-extra.tsv` 后运行 `node tools/build-dict.mjs` 生成 `zh-CN.json`。T3 Code 发布新版本后，可运行 `node tools/build-dict.mjs <server.asar> --untranslated 未翻译.txt` 查看新版本的覆盖情况和尚未翻译的文字（只读，不修改该文件）。
+| 风格 ID | 名称 | 特点 |
+| --- | --- | --- |
+| `plain`（默认） | 简洁直白 | 忠实保留原意，用清楚自然的日常中文表达，不过度口语化 |
+| `colloquial` | 接地气大白话 | 像同事在旁边口头汇报进度，短句为主 |
+| `concise` | 超精简要点 | 浓缩为 1~2 句要点，快速看懂当前在查什么/做什么 |
+| `technical` | 专业准确 | 保留完整技术细节与规范术语表述 |
 
-`prepublishOnly` 会自动运行代码语法检查和测试。后续发布必须先提升 `package.json` 中的版本号；真实 Windows/macOS 应用验证不能由单元测试替代。
+### 3. 如何自定义自己想要的翻译风格？
+
+除了上述 4 种预设外，你可以在配置时通过 `--prompt "..."` 指定，或直接打开数据目录下的 `translator.json`（默认位置：`%USERPROFILE%\.t3\localization\zh-CN\translator.json`），修改其中的 **`systemPrompt`** 字段（**改完保存立刻生效，无需重启 T3 Code**）：
+
+```json
+{
+  "mode": "gemini",
+  "style": "plain",
+  "geminiApiKey": "你的Key（仅存在本地，请勿提交到仓库）",
+  "geminiModel": "gemini-3.8-flash",
+  "systemPrompt": "请用精炼的中文分条总结这段思考，保留文件名和英文技术词，不超过3句话。"
+}
+```
+
+> 想要恢复默认预设风格时，只需把 `systemPrompt` 改回 `""`（空字符串）即可。
+
+---
+
+## 热更新词典与反馈未汉化部分
+
+- **热更新词典**：在工具目录的 `zh-CN-extra.tsv`（或数据目录 `live-extra.tsv`）按 `英文原文<Tab>中文译文` 添加词条，保存后在 T3 Code 界面按 `Ctrl+R` 刷新即可生效。
+- **查看未汉化清单**：每次安装后，工具会自动把新版未收录的界面文案导出到数据目录的 `untranslated-latest.tsv`，并在终端汇总分布最多的模块，方便后续补充。
+- **临时关闭前端思考翻译缓存**：在 T3 Code 开发者工具控制台执行 `localStorage.removeItem('t3zh:rc:v1')` 可清空已缓存的历史译文；执行 `localStorage.setItem('t3zh:translate-reasoning', '0')` 可在当前浏览器环境禁用思考翻译。
+
+## 备份目录与命令行选项
+
+- 默认数据目录（保存原始备份 `backups/`、`state.json`、`translator.json` 与 `untranslated-latest.tsv`）：
+  - Windows：`%USERPROFILE%\.t3\localization\zh-CN`
+  - macOS / Linux：`~/.t3/localization/zh-CN`
+- 可通过 `--data-dir <目录>` 或环境变量 `T3ZH_DATA_DIR` 指定自定义数据目录；通过 `--install-dir <目录>` 或 `T3ZH_INSTALL_DIR` 指定 T3 Code 安装位置；加 `--yes` / `-y` 可跳过交互询问。
+
+## 致谢与许可
+
+- 原项目：[Codepql/t3code-zh-cn](https://github.com/Codepql/t3code-zh-cn)（MIT License）
+- 本项目仅包含本地化脚本与词典，不包含 T3 Code 应用本体。

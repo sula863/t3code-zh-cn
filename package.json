@@ -1,14 +1,14 @@
 {
   "name": "t3code-zh-cn",
-  "version": "0.0.5",
-  "description": "T3 Code 简体中文本地化补丁与命令行工具",
+  "version": "0.1.0",
+  "description": "T3 Code 简体中文增强补丁（含原生目录接入、词典 Ctrl+R 热刷新与思考过程实时中文翻译）",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Codepql/t3code-zh-cn.git"
+    "url": "git+https://github.com/sula863/t3code-zh-cn.git"
   },
-  "homepage": "https://github.com/Codepql/t3code-zh-cn#readme",
+  "homepage": "https://github.com/sula863/t3code-zh-cn#readme",
   "bugs": {
-    "url": "https://github.com/Codepql/t3code-zh-cn/issues"
+    "url": "https://github.com/sula863/t3code-zh-cn/issues"
   },
   "type": "module",
   "bin": {
@@ -31,6 +31,7 @@
     "formatter-labels.json",
     "literal-overrides.json",
     "zh-CN.json",
+    "zh-CN-extra.tsv",
     "LICENSE",
     "NOTICE.md",
     "README.md"

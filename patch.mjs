@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import readline from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
-import { archive, localizeArchive, PATCH_MARKER, sha } from './lib.mjs';
+import { archive, defaultTranslatorConfig, localizeArchive, PATCH_MARKER, sha, TRANSLATION_MODES, TRANSLATION_STYLES } from './lib.mjs';
 import { detectInstallDir, ensureClosed, resourcesDir, signatureWarning } from './platform.mjs';
 
 // Electron normally exposes .asar paths as virtual directories. We must read
@@ -10,62 +11,160 @@ if (process.versions.electron) process.noAsar = true;
 
 const home = path.dirname(fileURLToPath(import.meta.url));
 let mode = process.argv[2] || 'status';
-const installDir = detectInstallDir(process.argv[3]);
-if (!installDir) throw Error('未找到 T3 Code 安装目录，请使用 --install-dir <安装目录>（直接运行 patch.mjs 时传入第 3 个参数），或设置 T3ZH_INSTALL_DIR。');
-const resources = resourcesDir(installDir);
-const target = path.join(resources, 'server.asar');
 const dataRoot = path.resolve(process.env.T3ZH_DATA_DIR || home);
 const stateFile = path.join(dataRoot, 'state.json');
-const load = name => JSON.parse(fs.readFileSync(path.join(home, name), 'utf8'));
-const rules = {
-  dict: load('zh-CN.json'),
-  literalOverrides: load('literal-overrides.json'),
-  displayMaps: load('display-maps.json'),
-  formatters: load('formatter-labels.json'),
-  contextTranslations: load('context-translations.json'),
-  hotExtraPaths: [path.join(home, 'zh-CN-extra.tsv'), path.join(dataRoot, 'live-extra.tsv')],
-  translatorConfigPath: path.join(dataRoot, 'translator.json')
-};
-const dictionarySha256 = sha(Buffer.from(JSON.stringify(rules.dict)));
-const rulesSha256 = sha(Buffer.concat([
-  fs.readFileSync(path.join(home, 'lib.mjs')),
-  Buffer.from(JSON.stringify(rules.literalOverrides)), Buffer.from(JSON.stringify(rules.displayMaps)), Buffer.from(JSON.stringify(rules.formatters)), Buffer.from(JSON.stringify(rules.contextTranslations))
-]));
-const readState = () => fs.existsSync(stateFile) ? JSON.parse(fs.readFileSync(stateFile, 'utf8')) : null;
+const translatorCfgFile = path.join(dataRoot, 'translator.json');
 const atomicJson = (file, value) => {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file + '.tmp', JSON.stringify(value, null, 2) + '\n', { flag: 'w' });
   fs.renameSync(file + '.tmp', file);
 };
-function appVersion() {
+function readTranslatorCfg() {
+  if (!fs.existsSync(translatorCfgFile)) return null;
+  try { return JSON.parse(fs.readFileSync(translatorCfgFile, 'utf8')); } catch { return null; }
+}
+function envTranslatorOverrides() {
+  const out = {};
+  if (process.env.T3ZH_TRANSLATE_MODE) out.mode = process.env.T3ZH_TRANSLATE_MODE;
+  if (process.env.T3ZH_TRANSLATE_STYLE) out.style = process.env.T3ZH_TRANSLATE_STYLE;
+  if (process.env.T3ZH_GEMINI_KEY !== undefined) out.geminiApiKey = process.env.T3ZH_GEMINI_KEY;
+  if (process.env.T3ZH_GEMINI_MODEL) out.geminiModel = process.env.T3ZH_GEMINI_MODEL;
+  if (process.env.T3ZH_OPENAI_URL) out.openaiBaseUrl = process.env.T3ZH_OPENAI_URL;
+  if (process.env.T3ZH_OPENAI_KEY !== undefined) out.openaiApiKey = process.env.T3ZH_OPENAI_KEY;
+  if (process.env.T3ZH_OPENAI_MODEL) out.openaiModel = process.env.T3ZH_OPENAI_MODEL;
+  if (process.env.T3ZH_PROMPT !== undefined) out.systemPrompt = process.env.T3ZH_PROMPT;
+  return out;
+}
+function printTranslatorSummary(cfg) {
+  const m = TRANSLATION_MODES[cfg.mode]?.label || cfg.mode;
+  const s = cfg.systemPrompt ? '自定义提示词' : (TRANSLATION_STYLES[cfg.style]?.label || cfg.style);
+  const keyHint = cfg.mode === 'gemini' ? (cfg.geminiApiKey ? `（已配置 Key，模型：${cfg.geminiModel || 'gemini-3.8-flash'}）` : '（未填 Key，将暂回退免费自动翻译）')
+    : cfg.mode === 'openai' ? (cfg.openaiApiKey ? `（已配置 Key，模型：${cfg.openaiModel || 'gpt-4o-mini'}）` : '（未填 Key，将暂回退免费自动翻译）') : '';
+  console.log(`思考过程翻译：${m}${keyHint}`);
+  if (cfg.mode !== 'off') console.log(`翻译风格：${s}`);
+  console.log(`配置文件：${translatorCfgFile}`);
+}
+async function configureTranslatorInteractive(existing) {
+  const base = defaultTranslatorConfig(existing || {});
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
   try {
-    const pkg = JSON.parse(archive(fs.readFileSync(path.join(resources, 'app.asar'))).read('package.json'));
-    return { version: pkg.version || '未知', commit: pkg.t3codeCommitHash || '未知' };
-  } catch {
-    return { version: '未知', commit: '未知' };
-  }
-}
-function checkStateTarget(state) {
-  if (path.resolve(state.target).toLowerCase() !== target.toLowerCase()) throw Error('备份对应其他安装位置，已停止。');
-}
-function backupPath(hash) {
-  if (!/^[a-f0-9]{64}$/.test(hash)) throw Error('备份哈希格式无效，已停止。');
-  return path.join(dataRoot, 'backups', hash + '.server.asar');
-}
-function swap(buffer, expectedCurrentHash) {
-  // Same-directory rename replaces the archive without an interval where it is absent.
-  const temp = target + '.t3zh-' + process.pid + '.tmp';
-  try {
-    fs.writeFileSync(temp, buffer, { flag: 'wx' });
-    if (sha(fs.readFileSync(temp)) !== sha(buffer)) throw Error('临时文件写入校验失败。');
-    ensureClosed(installDir);
-    if (sha(fs.readFileSync(target)) !== expectedCurrentHash) throw Error('资源在操作期间发生变化，已停止。');
-    fs.renameSync(temp, target);
+    console.log('\n=== 配置“已思考”实时中文翻译 ===');
+    console.log('1) 免费自动翻译（默认，免 Key，内置术语纠偏）');
+    console.log('2) Gemini 大模型 API（翻译最自然，需自备 Key）');
+    console.log('3) OpenAI 兼容接口（DeepSeek / SiliconFlow / Ollama 等）');
+    console.log('4) 关闭思考过程翻译（只汉化固定界面）');
+    const defModeNum = base.mode === 'gemini' ? '2' : base.mode === 'openai' ? '3' : base.mode === 'off' ? '4' : '1';
+    const modePick = (await rl.question(`请选择模式 [1-4，回车默认 ${defModeNum}]：`)).trim() || defModeNum;
+    base.mode = { '1': 'free', '2': 'gemini', '3': 'openai', '4': 'off' }[modePick] || 'free';
+    if (base.mode === 'gemini') {
+      const k = (await rl.question(`请输入 Gemini API Key${base.geminiApiKey ? '（直接回车保留当前 Key）' : '（留空回车将暂用免费翻译）'}：`)).trim();
+      if (k) base.geminiApiKey = k;
+      const m = (await rl.question(`Gemini 模型名 [回车默认 ${base.geminiModel || 'gemini-3.8-flash'}]：`)).trim();
+      if (m) base.geminiModel = m;
+    } else if (base.mode === 'openai') {
+      const u = (await rl.question(`接口 Base URL [回车默认 ${base.openaiBaseUrl || 'https://api.openai.com/v1'}]：`)).trim();
+      if (u) base.openaiBaseUrl = u;
+      const k = (await rl.question(`API Key${base.openaiApiKey ? '（直接回车保留当前 Key）' : ''}：`)).trim();
+      if (k) base.openaiApiKey = k;
+      const m = (await rl.question(`模型名 [回车默认 ${base.openaiModel || 'gpt-4o-mini'}]：`)).trim();
+      if (m) base.openaiModel = m;
+    }
+    if (base.mode !== 'off') {
+      console.log('\n请选择预设翻译风格：');
+      console.log('1) 简洁直白（默认，忠实原意、清楚好懂）');
+      console.log('2) 接地气大白话（像同事口头汇报）');
+      console.log('3) 超精简要点（1~2 句概括核心动作）');
+      console.log('4) 专业准确（保留完整技术细节）');
+      const defStyleNum = { plain: '1', colloquial: '2', concise: '3', technical: '4' }[base.style] || '1';
+      const stylePick = (await rl.question(`请选择风格 [1-4，回车默认 ${defStyleNum}]：`)).trim() || defStyleNum;
+      base.style = { '1': 'plain', '2': 'colloquial', '3': 'concise', '4': 'technical' }[stylePick] || 'plain';
+      const custom = (await rl.question('如需自定义提示词请直接输入（直接回车使用上面预设风格）：')).trim();
+      if (custom) base.systemPrompt = custom;
+    }
+    return base;
   } finally {
-    if (fs.existsSync(temp)) fs.unlinkSync(temp);
+    rl.close();
   }
 }
+async function ensureTranslatorConfig(allowPrompt) {
+  const existing = readTranslatorCfg();
+  const overrides = envTranslatorOverrides();
+  const hasOverrides = Object.keys(overrides).length > 0;
+  if (hasOverrides) {
+    const next = defaultTranslatorConfig({ ...(existing || {}), ...overrides });
+    atomicJson(translatorCfgFile, next);
+    return next;
+  }
+  if (allowPrompt && process.stdin.isTTY && process.stdout.isTTY && process.env.T3ZH_YES !== '1') {
+    const next = await configureTranslatorInteractive(existing);
+    atomicJson(translatorCfgFile, next);
+    return next;
+  }
+  if (!existing) {
+    const next = defaultTranslatorConfig();
+    atomicJson(translatorCfgFile, next);
+    return next;
+  }
+  return existing;
+}
+
 try {
-  if (!['status', 'check', 'apply', 'restore', 'upgrade'].includes(mode)) throw Error('用法：patch.mjs status|check|apply|restore|upgrade [安装目录]');
+  if (!['status', 'check', 'apply', 'restore', 'upgrade', 'config'].includes(mode)) throw Error('用法：patch.mjs status|check|apply|restore|upgrade|config [安装目录]');
+  if (mode === 'config') {
+    const cfg = await ensureTranslatorConfig(true);
+    printTranslatorSummary(cfg);
+    console.log('配置已保存；如果 T3 Code 正在运行，按 Ctrl+R 刷新页面即可生效。');
+    process.exit(0);
+  }
+  const installDir = detectInstallDir(process.argv[3]);
+  if (!installDir) throw Error('未找到 T3 Code 安装目录，请使用 --install-dir <安装目录>（直接运行 patch.mjs 时传入第 3 个参数），或设置 T3ZH_INSTALL_DIR。');
+  const resources = resourcesDir(installDir);
+  const target = path.join(resources, 'server.asar');
+  const load = name => JSON.parse(fs.readFileSync(path.join(home, name), 'utf8'));
+  const rules = {
+    dict: load('zh-CN.json'),
+    literalOverrides: load('literal-overrides.json'),
+    displayMaps: load('display-maps.json'),
+    formatters: load('formatter-labels.json'),
+    contextTranslations: load('context-translations.json'),
+    hotExtraPaths: [path.join(home, 'zh-CN-extra.tsv'), path.join(dataRoot, 'live-extra.tsv')],
+    translatorConfigPath: translatorCfgFile
+  };
+  const dictionarySha256 = sha(Buffer.from(JSON.stringify(rules.dict)));
+  const rulesSha256 = sha(Buffer.concat([
+    fs.readFileSync(path.join(home, 'lib.mjs')),
+    Buffer.from(JSON.stringify(rules.literalOverrides)), Buffer.from(JSON.stringify(rules.displayMaps)), Buffer.from(JSON.stringify(rules.formatters)), Buffer.from(JSON.stringify(rules.contextTranslations))
+  ]));
+  const readState = () => fs.existsSync(stateFile) ? JSON.parse(fs.readFileSync(stateFile, 'utf8')) : null;
+  const appVersion = () => {
+    try {
+      const pkg = JSON.parse(archive(fs.readFileSync(path.join(resources, 'app.asar'))).read('package.json'));
+      return { version: pkg.version || '未知', commit: pkg.t3codeCommitHash || '未知' };
+    } catch {
+      return { version: '未知', commit: '未知' };
+    }
+  };
+  const checkStateTarget = state => {
+    if (path.resolve(state.target).toLowerCase() !== target.toLowerCase()) throw Error('备份对应其他安装位置，已停止。');
+  };
+  const backupPath = hash => {
+    if (!/^[a-f0-9]{64}$/.test(hash)) throw Error('备份哈希格式无效，已停止。');
+    return path.join(dataRoot, 'backups', hash + '.server.asar');
+  };
+  const swap = (buffer, expectedCurrentHash) => {
+    // Same-directory rename replaces the archive without an interval where it is absent.
+    const temp = target + '.t3zh-' + process.pid + '.tmp';
+    try {
+      fs.writeFileSync(temp, buffer, { flag: 'wx' });
+      if (sha(fs.readFileSync(temp)) !== sha(buffer)) throw Error('临时文件写入校验失败。');
+      ensureClosed(installDir);
+      if (sha(fs.readFileSync(target)) !== expectedCurrentHash) throw Error('资源在操作期间发生变化，已停止。');
+      fs.renameSync(temp, target);
+    } finally {
+      if (fs.existsSync(temp)) fs.unlinkSync(temp);
+    }
+  };
+
   if (!fs.existsSync(target)) throw Error('未找到 T3 Code 资源：' + target);
   const warning = signatureWarning();
   if (warning && mode !== 'status') console.warn('提示：' + warning);
@@ -90,6 +189,8 @@ try {
       : original.includes(PATCH_MARKER) ? '资源含有中文补丁痕迹，但没有对应的安装记录'
       : '英文资源（T3 Code ' + version + '），可安装中文补丁';
     console.log(status + '\n资源：' + target + '\n备份和状态目录：' + dataRoot + '\nSHA256：' + currentHash);
+    const cfg = readTranslatorCfg();
+    if (cfg) printTranslatorSummary(cfg);
   } else if (mode === 'restore') {
     if (!state) throw Error('没有安装记录，未执行恢复。');
     checkStateTarget(state);
@@ -126,6 +227,8 @@ try {
     }
     if (mode === 'apply') {
       ensureClosed(installDir);
+      const hadTranslatorCfg = fs.existsSync(translatorCfgFile);
+      const translatorCfg = await ensureTranslatorConfig(!hadTranslatorCfg);
       const backup = backupPath(currentHash);
       fs.mkdirSync(path.dirname(backup), { recursive: true });
       if (!fs.existsSync(backup)) fs.writeFileSync(backup, original, { flag: 'wx' });
@@ -145,14 +248,11 @@ try {
         fs.writeFileSync(reportFile, result.untranslated.map(u => JSON.stringify(u.value) + '\t' + u.base).join('\n') + '\n');
         console.log('未汉化清单已保存：' + reportFile);
       }
-      const translatorCfgFile = path.join(dataRoot, 'translator.json');
-      if (!fs.existsSync(translatorCfgFile)) {
-        atomicJson(translatorCfgFile, { geminiApiKey: '', geminiModel: 'gemini-3.8-flash', systemPrompt: '' });
-      }
+      printTranslatorSummary(translatorCfg);
       console.log('中文补丁已安装。现在可以从原来的快捷方式正常启动 T3 Code。\n备份和状态目录：' + dataRoot);
       console.log(process.env.T3ZH_CLI === '1'
-        ? '恢复命令：t3code-zh-cn restore --install-dir ' + JSON.stringify(installDir) + ' --data-dir ' + JSON.stringify(dataRoot) + '\n未全局安装时：npx t3code-zh-cn@latest restore（使用相同的 --install-dir 和 --data-dir）。'
-        : '恢复入口：' + path.join(home, '恢复英文.cmd'));
+        ? '恢复命令：t3code-zh-cn restore --install-dir ' + JSON.stringify(installDir) + ' --data-dir ' + JSON.stringify(dataRoot) + '\n修改翻译配置：t3code-zh-cn config --data-dir ' + JSON.stringify(dataRoot)
+        : '恢复入口：' + path.join(home, '恢复英文.cmd') + '\n修改翻译配置：' + path.join(home, '配置翻译.cmd'));
     } else {
       console.log('只读检查完成，未修改安装资源。\n补丁后 SHA256：' + patchedSha256);
     }

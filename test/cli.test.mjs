@@ -36,9 +36,26 @@ function asar(files) {
 
 test('CLI validates commands and options before accessing an installation', () => {
   assert.equal(run(['--help']).status, 0);
-  for (const args of [['bad'], ['apply', '--instal-dir', 'x'], ['check', '--data-dir'], ['status', '--data-dir', 'a', '--data-dir', 'b']]) {
+  for (const args of [['bad'], ['apply', '--instal-dir', 'x'], ['check', '--data-dir'], ['status', '--data-dir', 'a', '--data-dir', 'b'], ['config', '--mode', 'badmode'], ['config', '--style', 'badstyle']]) {
     assert.equal(run(args).status, 2);
   }
+});
+
+test('config command writes translator mode, style preset, and custom prompt non-interactively', t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 't3zh-cfg-'));
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  const r1 = run(['config', '--data-dir', temp, '--mode', 'gemini', '--style', 'concise', '--gemini-model', 'gemini-3.8-flash', '--yes']);
+  assert.equal(r1.status, 0, r1.stderr);
+  const cfg1 = JSON.parse(fs.readFileSync(path.join(temp, 'translator.json'), 'utf8'));
+  assert.equal(cfg1.mode, 'gemini');
+  assert.equal(cfg1.style, 'concise');
+  assert.equal(cfg1.geminiModel, 'gemini-3.8-flash');
+
+  const r2 = run(['config', '--data-dir', temp, '--mode', 'off', '--prompt', '自定义风格', '-y']);
+  assert.equal(r2.status, 0, r2.stderr);
+  const cfg2 = JSON.parse(fs.readFileSync(path.join(temp, 'translator.json'), 'utf8'));
+  assert.equal(cfg2.mode, 'off');
+  assert.equal(cfg2.systemPrompt, '自定义风格');
 });
 
 test('missing installation produces an actionable error without a stack trace', () => {

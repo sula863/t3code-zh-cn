@@ -1,5 +1,5 @@
 ﻿param(
-  [ValidateSet('status', 'check', 'apply', 'restore', 'upgrade')]
+  [ValidateSet('status', 'check', 'apply', 'restore', 'upgrade', 'config')]
   [string]$Mode = 'apply',
   [string]$InstallDir = '',
   [string]$DataDir = ''
@@ -16,7 +16,7 @@ try {
   New-Item -ItemType Directory -Path $tempDir | Out-Null
   $zipPath = Join-Path $tempDir 'source.zip'
   Write-Host '正在下载最新汉化工具…'
-  Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/Codepql/t3code-zh-cn/archive/refs/heads/main.zip' -OutFile $zipPath
+  Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/sula863/t3code-zh-cn/archive/refs/heads/main.zip' -OutFile $zipPath
   Expand-Archive -LiteralPath $zipPath -DestinationPath $tempDir
   $runner = Join-Path $tempDir 't3code-zh-cn-main\run.ps1'
   if (-not (Test-Path -LiteralPath $runner)) { throw '下载内容中没有找到 run.ps1。' }
