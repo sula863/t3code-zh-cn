@@ -187,10 +187,16 @@ function reasoningTranslationEdits(source) {
   const reactIds = new Set();
   const jsxSites = [];
   let mdComp = null, jsxCallee = null;
-  function walk(node, inReasoningBranch) {
+  function walk(node, inReasoningScope) {
     if (!node || typeof node !== 'object') return;
     if (node.type === 'MemberExpression' && !node.computed && node.object?.type === 'Identifier' && (node.property?.name === 'useState' || node.property?.name === 'useEffect')) {
       reactIds.add(node.object.name);
+    }
+    if (node.type === 'FunctionDeclaration') {
+      const fnText = source.slice(node.start, node.end);
+      const isReasoningFn = fnText.includes('followLive') && fnText.includes('streamingId') && fnText.includes('.detail');
+      walk(node.body, inReasoningScope || isReasoningFn);
+      return;
     }
     if (node.type === 'CallExpression' && node.arguments.length >= 2 && node.arguments[0]?.type === 'Identifier' && node.arguments[1]?.type === 'ObjectExpression') {
       const calleeText = source.slice(node.callee.start, node.callee.end);
@@ -200,7 +206,7 @@ function reasoningTranslationEdits(source) {
         const extProp = props.properties.find(p => p.type === 'ObjectProperty' && !p.computed && (p.key?.name ?? p.key?.value) === 'extensions');
         const extText = extProp ? source.slice(extProp.value.start, extProp.value.end) : '';
         const isReasoningExt = extText.includes('(`Thought`)') || extText.includes('(`Thinking`)') || extText.includes('("Thought")') || extText.includes('("Thinking")');
-        if (hasTextProp && (isReasoningExt || inReasoningBranch)) {
+        if (hasTextProp && (isReasoningExt || inReasoningScope)) {
           const name = node.arguments[0].name;
           if (!mdComp) mdComp = name;
           if (!jsxCallee) jsxCallee = calleeText;
@@ -212,14 +218,14 @@ function reasoningTranslationEdits(source) {
       const testText = source.slice(node.test.start, node.test.end);
       const isReasoningCond = /===\s*['"`]reasoning['"`]/.test(testText) && testText.includes('.text');
       walk(node.test, false);
-      walk(node.consequent, inReasoningBranch || isReasoningCond);
-      walk(node.alternate, inReasoningBranch);
+      walk(node.consequent, inReasoningScope || isReasoningCond);
+      walk(node.alternate, inReasoningScope);
       return;
     }
     for (const [key, value] of Object.entries(node)) {
       if (['loc', 'extra', 'comments', 'tokens'].includes(key)) continue;
-      if (Array.isArray(value)) for (const child of value) walk(child, inReasoningBranch);
-      else if (value && typeof value === 'object') walk(value, inReasoningBranch);
+      if (Array.isArray(value)) for (const child of value) walk(child, inReasoningScope);
+      else if (value && typeof value === 'object') walk(value, inReasoningScope);
     }
   }
   walk(ast, false);
@@ -228,12 +234,14 @@ function reasoningTranslationEdits(source) {
   const lastImport = ast.program.body.filter(n => n.type === 'ImportDeclaration').at(-1);
   const insertPos = lastImport ? lastImport.end : 0;
   const helper = `
-const __t3zhRC=new Map(),__t3zhRP=new Map();
-function __t3zhMask(s){const k=[],p=/\`[^\`]+\`|(?:[A-Za-z]:[\\\\/]|[.]{1,2}[\\\\/])?[A-Za-z0-9_.-]+(?:[\\\\/][A-Za-z0-9_.-]+)+|\\b[A-Za-z0-9_-]+\\.(?:mjs|cjs|js|ts|tsx|jsx|json|tsv|md|ps1|cmd|sh|asar|exe|log|png|html|css|yml|yaml|txt)\\b/g;return{text:s.replace(p,m=>{const t="T3TK"+k.length+"X";k.push(m);return t;}),slots:k};}
+const __t3zhRC=new Map(),__t3zhRP=new Map(),__t3zhSK="t3zh:rc:v1";
+try{if(typeof localStorage<"u"){const d=JSON.parse(localStorage.getItem(__t3zhSK)||"[]");if(Array.isArray(d))for(const[k,v]of d)if(typeof k==="string"&&typeof v==="string")__t3zhRC.set(k,v);}}catch{}
+function __t3zhSave(k,v){if(__t3zhRC.size>=200)__t3zhRC.delete(__t3zhRC.keys().next().value);__t3zhRC.set(k,v);try{if(typeof localStorage<"u")localStorage.setItem(__t3zhSK,JSON.stringify([...__t3zhRC.entries()].slice(-200)));}catch{}}
+function __t3zhMask(s){const k=[],p=/\`[^\`]+\`|(?:[A-Za-z]:[\\\\/]|[.]{1,2}[\\\\/])?[A-Za-z0-9_.-]+(?:[\\\\/][A-Za-z0-9_.-]+)+|\\b[A-Za-z0-9_-]+\\.(?:mjs|cjs|js|ts|tsx|jsx|json|tsv|md|ps1|cmd|sh|asar|exe|log|png|html|css|yml|yaml|txt)\\b|--[a-z0-9-]+/gi;return{text:s.replace(p,m=>{const t="T3TK"+k.length+"X";k.push(m);return t;}),slots:k};}
 function __t3zhUnmask(s,k){return s.replace(/T3TK(\\d+)X/gi,(m,i)=>k[Number(i)]??m);}
 async function __t3zhTrChunk(q){const m=__t3zhMask(q);try{const r=await fetch("https://aidemo.youdao.com/trans",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({q:m.text,from:"en",to:"zh-CHS"}),signal:AbortSignal.timeout(6000)});if(r.ok){const j=await r.json();if(Array.isArray(j?.translation)&&j.translation[0])return __t3zhUnmask(j.translation.join("\\n"),m.slots);}}catch{}try{const r=await fetch("https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh-CN&dt=t&q="+encodeURIComponent(m.text),{signal:AbortSignal.timeout(6000)});if(r.ok){const j=await r.json();if(Array.isArray(j?.[0]))return __t3zhUnmask(j[0].map(x=>x?.[0]||"").join(""),m.slots);}}catch{}return null;}
-function __t3zhTr(raw){if(__t3zhRC.has(raw))return Promise.resolve(__t3zhRC.get(raw));if(__t3zhRP.has(raw))return __t3zhRP.get(raw);const p=(async()=>{const lines=raw.split("\\n"),parts=[];let buf="";for(const ln of lines){if(buf&&buf.length+ln.length+1>1400){parts.push(buf);buf=ln;}else buf=buf?buf+"\\n"+ln:ln;}if(buf)parts.push(buf);const out=[];for(const pt of parts){if(!/[A-Za-z]{3,}/.test(pt)){out.push(pt);continue;}const t=await __t3zhTrChunk(pt);if(!t)return null;out.push(t);}const res=out.join("\\n");if(__t3zhRC.size>=500)__t3zhRC.delete(__t3zhRC.keys().next().value);__t3zhRC.set(raw,res);return res;})().finally(()=>__t3zhRP.delete(raw));__t3zhRP.set(raw,p);return p;}
-function __t3zhReasoningMd(props){const raw=props?.text,disabled=typeof localStorage<"u"&&localStorage.getItem("t3zh:translate-reasoning")==="0",need=!disabled&&typeof raw==="string"&&raw.trim().length>12&&/[A-Za-z]{3,}/.test(raw)&&((raw.match(/[\\u4e00-\\u9fff]/g)?.length||0)/raw.length)<0.25,[zh,setZh]=${reactId}.useState(()=>need?__t3zhRC.get(raw)??null:null);${reactId}.useEffect(()=>{if(!need){setZh(null);return;}const hit=__t3zhRC.get(raw);if(hit){setZh(hit);return;}let stop=!1;const timer=setTimeout(()=>{__t3zhTr(raw).then(res=>{if(!stop&&res)setZh(res);});},450);return()=>{stop=!0;clearTimeout(timer);};},[raw,need]);return (${jsxCallee})(${mdComp},Object.assign({},props,{text:need&&zh?zh:raw}));}
+function __t3zhTr(raw){if(__t3zhRC.has(raw))return Promise.resolve(__t3zhRC.get(raw));if(__t3zhRP.has(raw))return __t3zhRP.get(raw);const p=(async()=>{const lines=raw.split("\\n"),parts=[];let buf="";for(const ln of lines){if(buf&&buf.length+ln.length+1>1400){parts.push(buf);buf=ln;}else buf=buf?buf+"\\n"+ln:ln;}if(buf)parts.push(buf);const out=[];for(const pt of parts){if(!/[A-Za-z]{3,}/.test(pt)){out.push(pt);continue;}const t=await __t3zhTrChunk(pt);if(!t)return null;out.push(t);}const res=out.join("\\n");__t3zhSave(raw,res);return res;})().finally(()=>__t3zhRP.delete(raw));__t3zhRP.set(raw,p);return p;}
+function __t3zhReasoningMd(props){const raw=props?.text,disabled=typeof localStorage<"u"&&localStorage.getItem("t3zh:translate-reasoning")==="0",need=!disabled&&typeof raw==="string"&&raw.trim().length>12&&/[A-Za-z]{3,}/.test(raw)&&((raw.match(/[\\u4e00-\\u9fff]/g)?.length||0)/raw.length)<0.25,[zh,setZh]=${reactId}.useState(()=>need?__t3zhRC.get(raw)??null:null);${reactId}.useEffect(()=>{if(!need){setZh(null);return;}const hit=__t3zhRC.get(raw);if(hit){setZh(hit);return;}let stop=!1;const timer=setTimeout(()=>{__t3zhTr(raw).then(res=>{if(!stop&&res)setZh(res);});},props?.isStreaming?1200:250);return()=>{stop=!0;clearTimeout(timer);};},[raw,need,props?.isStreaming]);return (${jsxCallee})(${mdComp},Object.assign({},props,{text:need&&zh?zh:raw}));}
 `;
   return [{ start: insertPos, end: insertPos, replacement: helper }, ...jsxSites.map(n => ({ start: n.start, end: n.end, replacement: '__t3zhReasoningMd' }))];
 }

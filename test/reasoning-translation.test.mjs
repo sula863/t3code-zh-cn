@@ -17,12 +17,17 @@ function Panel({ entry, msg, o }) {
   const d = (0, _jsx)(Md, { text: msg.text });
   return [s, a, b, c, d];
 }
+function Qh({ entries }) {
+  const list = entries.map(e => (0, _jsx)(Md, { text: e.detail ?? \`\`, streamingId: e.id, isStreaming: !1 }, e.id));
+  return (0, _jsx)(\`div\`, { followLive: !1, children: list });
+}
 `;
   const result = translate(source, {}, [], [], null, { translateReasoning: true });
   assert.match(result.output, /function __t3zhReasoningMd\(props\)/);
   assert.match(result.output, /\(0, _jsx\)\(__t3zhReasoningMd, \{ inline: !0, text: entry\.detail, extensions: Wh\(`Thought`\)/);
   assert.match(result.output, /\(0, _jsx\)\(__t3zhReasoningMd, \{ inline: !0, text: entry\.detail, extensions: Wh\(`Thinking`\)/);
   assert.match(result.output, /o\.type === `reasoning` && o\.text \? \(0, _jsx\)\(__t3zhReasoningMd, \{ text: o\.text \}\) : null/);
+  assert.match(result.output, /function Qh\(\{ entries \}\) \{\s*const list = entries\.map\(e => \(0, _jsx\)\(__t3zhReasoningMd, \{ text: e\.detail/);
   // Normal assistant markdown message must remain untouched.
   assert.match(result.output, /const d = \(0, _jsx\)\(Md, \{ text: msg\.text \}\);/);
 
