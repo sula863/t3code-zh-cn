@@ -1,6 +1,6 @@
-# T3 Code 简体中文增强补丁
+# T3Code 汉化（T3 Code 简体中文增强补丁）
 
-> 基于 [Codepql/t3code-zh-cn](https://github.com/Codepql/t3code-zh-cn) 增强维护，专为 T3 Code 桌面端（含 Beta 与 Nightly）打造的一键汉化工具。修改前自动备份原版资源，不改动聊天记录和个人数据，支持一键恢复英文。
+> 基于 [Codepql/t3code-zh-cn](https://github.com/Codepql/t3code-zh-cn) 增强维护，专为 **T3Code（T3 Code）** 桌面端（含 Beta 与 Nightly）打造的一键汉化工具。修改前自动备份原版资源，不改动聊天记录和个人数据，支持一键恢复英文。
 
 ## 功能亮点
 
