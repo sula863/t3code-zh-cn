@@ -123,7 +123,7 @@ function nativeRuntimeEdits(source, catalogImport) {
   if (source.includes(prefix)) throw Error('消息运行时已含有中文补丁');
   const catalog = prefix + 'Catalog', lookup = prefix + 'Lookup';
   const initialization = 'import ' + catalog + ' from ' + JSON.stringify(catalogImport) + ';\n' +
-    'function ' + lookup + '(source,options={}){if(typeof source!=="string")return;try{const key=' + hash + '(source,{$format:"ICU",...options});return Object.prototype.hasOwnProperty.call(' + catalog + ',key)&&typeof ' + catalog + '[key]==="string"?' + catalog + '[key]:undefined;}catch{return;}}\n';
+    'function ' + lookup + '(source,options={}){if(typeof source!=="string")return;if(globalThis.__t3zhHotDict&&typeof globalThis.__t3zhHotDict[source]==="string")return globalThis.__t3zhHotDict[source];try{const key=' + hash + '(source,{$format:"ICU",...options});return Object.prototype.hasOwnProperty.call(' + catalog + ',key)&&typeof ' + catalog + '[key]==="string"?' + catalog + '[key]:undefined;}catch{return;}}\n';
   const plainCode = 'const ' + prefix + 'Meta=' + decode + '(' + value + '),' + prefix + 'Options=typeof ' + prefix + 'Meta?.$_source==="string"?' + prefix + 'Meta:' + options + ',' + prefix + 'Source=typeof ' + prefix + 'Meta?.$_source==="string"?' + prefix + 'Meta.$_source:' + value + ',' + prefix + 'Text=' + lookup + '(' + prefix + 'Source,' + prefix + 'Options);if(' + prefix + 'Text!==undefined)return ' + format + '(' + prefix + 'Text,{...' + prefix + 'Options,$locale:"zh",$_fallback:' + prefix + 'Source});';
   const fields = Object.fromEntries(react[0].params[0].properties.map(p => [p.key.name,p.value.name]));
   const reactCode = 'const ' + prefix + 'Text=' + lookup + '(' + fields.source + ',' + fields.options + ');if(' + prefix + 'Text!==undefined)return ' + reactReturn.alternate.callee.name + '(' + prefix + 'Text,{...' + fields.options + ',$locale:"zh",$_fallback:' + fields.source + '});';
@@ -239,8 +239,8 @@ try{if(typeof localStorage<"u"){const d=JSON.parse(localStorage.getItem(__t3zhSK
 function __t3zhSave(k,v){if(__t3zhRC.size>=200)__t3zhRC.delete(__t3zhRC.keys().next().value);__t3zhRC.set(k,v);try{if(typeof localStorage<"u")localStorage.setItem(__t3zhSK,JSON.stringify([...__t3zhRC.entries()].slice(-200)));}catch{}}
 function __t3zhMask(s){const k=[],p=/\`[^\`]+\`|(?:[A-Za-z]:[\\\\/]|[.]{1,2}[\\\\/])?[A-Za-z0-9_.-]+(?:[\\\\/][A-Za-z0-9_.-]+)+|\\b[A-Za-z0-9_-]+\\.(?:mjs|cjs|js|ts|tsx|jsx|json|tsv|md|ps1|cmd|sh|asar|exe|log|png|html|css|yml|yaml|txt)\\b|--[a-z0-9-]+/gi;return{text:s.replace(p,m=>{const t="T3TK"+k.length+"X";k.push(m);return t;}),slots:k};}
 function __t3zhUnmask(s,k){return s.replace(/T3TK(\\d+)X/gi,(m,i)=>k[Number(i)]??m);}
-async function __t3zhTrChunk(q){const m=__t3zhMask(q);try{const r=await fetch("https://aidemo.youdao.com/trans",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({q:m.text,from:"en",to:"zh-CHS"}),signal:AbortSignal.timeout(6000)});if(r.ok){const j=await r.json();if(Array.isArray(j?.translation)&&j.translation[0])return __t3zhUnmask(j.translation.join("\\n"),m.slots);}}catch{}try{const r=await fetch("https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh-CN&dt=t&q="+encodeURIComponent(m.text),{signal:AbortSignal.timeout(6000)});if(r.ok){const j=await r.json();if(Array.isArray(j?.[0]))return __t3zhUnmask(j[0].map(x=>x?.[0]||"").join(""),m.slots);}}catch{}return null;}
-function __t3zhTr(raw){if(__t3zhRC.has(raw))return Promise.resolve(__t3zhRC.get(raw));if(__t3zhRP.has(raw))return __t3zhRP.get(raw);const p=(async()=>{const lines=raw.split("\\n"),parts=[];let buf="";for(const ln of lines){if(buf&&buf.length+ln.length+1>1400){parts.push(buf);buf=ln;}else buf=buf?buf+"\\n"+ln:ln;}if(buf)parts.push(buf);const out=[];for(const pt of parts){if(!/[A-Za-z]{3,}/.test(pt)){out.push(pt);continue;}const t=await __t3zhTrChunk(pt);if(!t)return null;out.push(t);}const res=out.join("\\n");__t3zhSave(raw,res);return res;})().finally(()=>__t3zhRP.delete(raw));__t3zhRP.set(raw,p);return p;}
+async function __t3zhTrChunk(q){const m=__t3zhMask(q);if(typeof location<"u"&&/^https?:/.test(location.protocol)){try{const r=await fetch("/__t3zh/translate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({q}),signal:AbortSignal.timeout(8000)});if(r.ok){const j=await r.json();if(typeof j?.text==="string"&&j.text.trim())return j.text;}}catch{}}try{const r=await fetch("https://aidemo.youdao.com/trans",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({q:m.text,from:"en",to:"zh-CHS"}),signal:AbortSignal.timeout(6000)});if(r.ok){const j=await r.json();if(Array.isArray(j?.translation)&&j.translation[0])return __t3zhUnmask(j.translation.join("\\n"),m.slots);}}catch{}try{const r=await fetch("https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh-CN&dt=t&q="+encodeURIComponent(m.text),{signal:AbortSignal.timeout(6000)});if(r.ok){const j=await r.json();if(Array.isArray(j?.[0]))return __t3zhUnmask(j[0].map(x=>x?.[0]||"").join(""),m.slots);}}catch{}return null;}
+function __t3zhTr(raw){if(__t3zhRC.has(raw))return Promise.resolve(__t3zhRC.get(raw));if(__t3zhRP.has(raw))return __t3zhRP.get(raw);const p=(async()=>{const segs=[];for(const ln of raw.split("\\n")){if(ln.length<=450){segs.push(ln);}else{let b="";for(const s of ln.split(/(?<=[.!?])\\s+/)){if(b&&b.length+s.length+1>450){segs.push(b);b=s;}else b=b?b+" "+s:s;}if(b)segs.push(b);}}const parts=[];let buf="";for(const ln of segs){if(buf&&buf.length+ln.length+1>450){parts.push(buf);buf=ln;}else buf=buf?buf+"\\n"+ln:ln;}if(buf)parts.push(buf);const out=[];for(const pt of parts){if(!/[A-Za-z]{3,}/.test(pt)){out.push(pt);continue;}const t=await __t3zhTrChunk(pt);if(!t)return null;out.push(t);}const res=out.join("\\n");__t3zhSave(raw,res);return res;})().finally(()=>__t3zhRP.delete(raw));__t3zhRP.set(raw,p);return p;}
 function __t3zhReasoningMd(props){const raw=props?.text,disabled=typeof localStorage<"u"&&localStorage.getItem("t3zh:translate-reasoning")==="0",need=!disabled&&typeof raw==="string"&&raw.trim().length>12&&/[A-Za-z]{3,}/.test(raw)&&((raw.match(/[\\u4e00-\\u9fff]/g)?.length||0)/raw.length)<0.25,[zh,setZh]=${reactId}.useState(()=>need?__t3zhRC.get(raw)??null:null);${reactId}.useEffect(()=>{if(!need){setZh(null);return;}const hit=__t3zhRC.get(raw);if(hit){setZh(hit);return;}let stop=!1;const timer=setTimeout(()=>{__t3zhTr(raw).then(res=>{if(!stop&&res)setZh(res);});},props?.isStreaming?1200:250);return()=>{stop=!0;clearTimeout(timer);};},[raw,need,props?.isStreaming]);return (${jsxCallee})(${mdComp},Object.assign({},props,{text:need&&zh?zh:raw}));}
 `;
   return [{ start: insertPos, end: insertPos, replacement: helper }, ...jsxSites.map(n => ({ start: n.start, end: n.end, replacement: '__t3zhReasoningMd' }))];
@@ -252,6 +252,14 @@ export function translate(source, dictionary, literalAllowList = [], displayMaps
   const allCandidates = candidates(source, literalAllowList, displayMaps, options);
   const edits = allCandidates.filter(e => Object.hasOwn(dictionary, e.value));
   const untranslated = allCandidates.filter(e => !Object.hasOwn(dictionary, e.value)).map(e => e.value);
+  if (options.hotReload && !options.localeCatalog) {
+    for (const e of allCandidates) {
+      if (!Object.hasOwn(dictionary, e.value) && !e.expressions) {
+        const k = JSON.stringify(e.value);
+        edits.push({ start: e.start, end: e.end, replacement: `(globalThis.__t3zhHotDict?.[${k}]??${k})` });
+      }
+    }
+  }
   if (options.nativeCatalogImport) edits.push(...nativeRuntimeEdits(source, options.nativeCatalogImport));
   if (options.translateReasoning) edits.push(...reasoningTranslationEdits(source));
   if (formatter) {
@@ -287,10 +295,76 @@ export function findFormatter(source, marker) {
 
 export const isClientAsset = ({ path, entry }) => path.startsWith('apps/server/dist/client/assets/') && path.endsWith('.js') && !entry.unpacked && !entry.link;
 
+function hotIndexHtml(html) {
+  if (html.includes('/__t3zh/extra.js')) return null;
+  const target = '<script type="module"';
+  const idx = html.indexOf(target);
+  return idx >= 0 ? html.slice(0, idx) + '<script src="/__t3zh/extra.js"></script>\n    ' + html.slice(idx) : null;
+}
+
+function hotServerRoutes(source, hotExtraPaths = [], translatorConfigPath = '') {
+  const fnName = 'function guardHttpResponseWriteErrors(';
+  const fnIdx = source.indexOf(fnName);
+  if (fnIdx < 0 || source.includes('__t3zhHandleReq')) return null;
+  const brace = source.indexOf('{', fnIdx);
+  if (brace < 0) return null;
+  const shebangEnd = source.startsWith('#!') ? source.indexOf('\n') + 1 : 0;
+  const helper = `import * as __t3zhFs from "node:fs";
+const __t3zhExtraFiles=${JSON.stringify(hotExtraPaths)};
+const __t3zhCfgFile=${JSON.stringify(translatorConfigPath)};
+function __t3zhReadExtra(){const d={};for(const f of __t3zhExtraFiles){try{for(const ln of __t3zhFs.readFileSync(f,"utf8").split(/\\r?\\n/)){if(!ln)continue;const p=ln.indexOf("\\t");if(p>0)d[ln.slice(0,p)]=ln.slice(p+1);}}catch{}}return d;}
+function __t3zhReadCfg(){if(!__t3zhCfgFile)return null;try{return JSON.parse(__t3zhFs.readFileSync(__t3zhCfgFile,"utf8"));}catch{return null;}}
+function __t3zhSrvMask(s){const k=[],p=/\`[^\`]+\`|(?:[A-Za-z]:[\\\\/]|[.]{1,2}[\\\\/])?[A-Za-z0-9_.-]+(?:[\\\\/][A-Za-z0-9_.-]+)+|\\b[A-Za-z0-9_-]+\\.(?:mjs|cjs|js|ts|tsx|jsx|json|tsv|md|ps1|cmd|sh|asar|exe|log|png|html|css|yml|yaml|txt)\\b|--[a-z0-9-]+|\\b(?:API|UI|CLI|JSON|TSV|AST|DOM|HTTP|HTTPS|CORS|CSP|SHA256|UTF-8|Electron|React|Windows|Node\\.js)\\b/g;return{text:s.replace(p,m=>{const t="T3TK"+k.length+"X";k.push(m);return t;}),slots:k};}
+function __t3zhSrvPre(s){return s.replace(/\\btangent\\b/gi,"side topic").replace(/\\bshutdowns?\\b/gi,"exits").replace(/\\bmonologue\\b/gi,"thinking").replace(/\\bdirectives?\\b/gi,"instructions");}
+function __t3zhSrvPost(s,k){return s.replace(/T3TK(\\d+)X/gi,(m,i)=>k[Number(i)]??m).replace(/切线/g,"偏离主题的支线").replace(/周期性关机/g,"反复退出").replace(/关机/g,"退出").replace(/呈现/g,"渲染").replace(/打包归档|虚拟归档|归档/g,"资源包").replace(/索引偏移不匹配/g,"偏移索引错位");}
+async function __t3zhSrvTranslate(q){
+  const cfg=__t3zhReadCfg();
+  if(cfg?.geminiApiKey){
+    try{
+      const model=encodeURIComponent(cfg.geminiModel||"gemini-2.5-flash-lite");
+      const url="https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent?key="+encodeURIComponent(cfg.geminiApiKey.trim());
+      const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({systemInstruction:{parts:[{text:"你是嵌入在开发者工具里的翻译助手。请将这段英文工作思考摘要翻译成通俗、自然、流畅的简体中文，像母语工程师在汇报进度一样自然。要求：1) 保留所有文件名、路径、命令参数、代码标识符、反引号片段以及常见英文技术缩写；2) 不要使用生硬直译腔；3) 直接输出译文，不要加任何额外说明。"}]},contents:[{role:"user",parts:[{text:q}]}],generationConfig:{temperature:0.2}}),signal:AbortSignal.timeout(10000)});
+      if(r.ok){const j=await r.json();const out=j?.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("").trim();if(out)return out;}
+    }catch{}
+  }
+  const m=__t3zhSrvMask(q),pq=__t3zhSrvPre(m.text);
+  try{const r=await fetch("https://aidemo.youdao.com/trans",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({q:pq,from:"en",to:"zh-CHS"}),signal:AbortSignal.timeout(6000)});if(r.ok){const j=await r.json();if(Array.isArray(j?.translation)&&j.translation[0])return __t3zhSrvPost(j.translation.join("\\n"),m.slots);}}catch{}
+  try{const r=await fetch("https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh-CN&dt=t&q="+encodeURIComponent(pq),{signal:AbortSignal.timeout(6000)});if(r.ok){const j=await r.json();if(Array.isArray(j?.[0]))return __t3zhSrvPost(j[0].map(x=>x?.[0]||"").join(""),m.slots);}}catch{}
+  return null;
+}
+function __t3zhHandleReq(req,res){
+  const p=(req.url||"").split("?")[0];
+  if(p==="/__t3zh/extra.js"){
+    const js="globalThis.__t3zhHotDict=Object.assign(Object.create(null),"+JSON.stringify(__t3zhReadExtra())+");\\n";
+    res.writeHead(200,{"Content-Type":"application/javascript; charset=utf-8","Cache-Control":"no-store"});
+    res.end(js);
+    return;
+  }
+  if(p==="/__t3zh/translate"&&req.method==="POST"){
+    const chunks=[];let total=0;
+    req.on("data",c=>{total+=c.length;if(total<=65536)chunks.push(c);});
+    req.on("end",async()=>{
+      try{
+        const body=JSON.parse(Buffer.concat(chunks).toString("utf8")||"{}");
+        const text=typeof body.q==="string"&&body.q.trim()?await __t3zhSrvTranslate(body.q):null;
+        res.writeHead(200,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"});
+        res.end(JSON.stringify({text}));
+      }catch{res.writeHead(200,{"Content-Type":"application/json; charset=utf-8"});res.end("{\\"text\\":null}");}
+    });
+    return;
+  }
+  res.writeHead(404).end();
+}
+`;
+  const hook = `if(!server.__t3zhWrapped){server.__t3zhWrapped=true;const __t3zhEmit=server.emit;server.emit=function(ev,req,res,...rest){const u=ev==="request"&&req?.url?req.url.split("?")[0]:"";if(u==="/__t3zh/extra.js"||u==="/__t3zh/translate"){__t3zhHandleReq(req,res);return true;}return __t3zhEmit.call(this,ev,req,res,...rest);};}`;
+  return source.slice(0, shebangEnd) + helper + source.slice(shebangEnd, brace + 1) + hook + source.slice(brace + 1);
+}
+
 // Translate every frontend chunk of any T3 Code build. Unknown text stays English;
 // a chunk that cannot be processed is left untouched and reported in `skipped`.
 export function localizeArchive(buffer, rules) {
-  const { dict, literalOverrides, displayMaps, formatters, contextTranslations } = rules;
+  const { dict, literalOverrides, displayMaps, formatters, contextTranslations, hotExtraPaths, translatorConfigPath } = rules;
+  const hotReload = Array.isArray(hotExtraPaths) && hotExtraPaths.length > 0;
   const a = archive(buffer), replacements = new Map(), skipped = [], missing = new Map();
   let count = 0, nativeMessageCount = 0;
   const clients = a.entries.filter(isClientAsset);
@@ -323,7 +397,7 @@ export function localizeArchive(buffer, rules) {
         return located ? [{ ...located, labels: spec.labels }] : [];
       });
       if (matches.length > 1) throw Error('显示名称函数存在多个匹配规则');
-      const t = translate(source, { ...dict, ...contextTranslations[base] }, literalOverrides[base] || [], displayMaps[base] || [], matches[0] || null, { localeCatalog: base === 'en', translateReasoning: true, ...(item === messages && nativeCatalogImport ? {nativeCatalogImport} : {}) });
+      const t = translate(source, { ...dict, ...contextTranslations[base] }, literalOverrides[base] || [], displayMaps[base] || [], matches[0] || null, { localeCatalog: base === 'en', translateReasoning: true, hotReload: hotReload && !base.toLowerCase().includes('worker'), ...(item === messages && nativeCatalogImport ? {nativeCatalogImport} : {}) });
       if (t.edits.length) {
         replacements.set(item.path, Buffer.from(t.output));
         count += t.edits.length;
@@ -340,6 +414,18 @@ export function localizeArchive(buffer, rules) {
     }
   }
   const untranslated = [...missing.entries()].map(([value, base]) => ({ value, base }));
+  if (hotReload) {
+    const htmlEntry = a.entries.find(e => e.path === 'apps/server/dist/client/index.html' && !e.entry.unpacked && !e.entry.link);
+    if (htmlEntry) {
+      const nextHtml = hotIndexHtml(a.read(htmlEntry.path).toString('utf8'));
+      if (nextHtml) replacements.set(htmlEntry.path, Buffer.from(nextHtml));
+    }
+    const srvEntry = a.entries.find(e => e.path.startsWith('apps/server/dist/server-') && e.path.endsWith('.mjs') && !e.entry.unpacked && !e.entry.link);
+    if (srvEntry) {
+      const nextSrv = hotServerRoutes(a.read(srvEntry.path).toString('utf8'), hotExtraPaths, translatorConfigPath || '');
+      if (nextSrv) replacements.set(srvEntry.path, Buffer.from(nextSrv));
+    }
+  }
   if (!replacements.size) return { patched: null, fileCount: 0, count, skipped, untranslated, nativeStatus };
   const patched = rebuild(buffer, replacements), verified = archive(patched);
   // Every other packed resource must be byte-for-byte identical.

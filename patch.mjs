@@ -22,7 +22,9 @@ const rules = {
   literalOverrides: load('literal-overrides.json'),
   displayMaps: load('display-maps.json'),
   formatters: load('formatter-labels.json'),
-  contextTranslations: load('context-translations.json')
+  contextTranslations: load('context-translations.json'),
+  hotExtraPaths: [path.join(home, 'zh-CN-extra.tsv'), path.join(dataRoot, 'live-extra.tsv')],
+  translatorConfigPath: path.join(dataRoot, 'translator.json')
 };
 const dictionarySha256 = sha(Buffer.from(JSON.stringify(rules.dict)));
 const rulesSha256 = sha(Buffer.concat([
@@ -142,6 +144,10 @@ try {
         const reportFile = path.join(dataRoot, 'untranslated-latest.tsv');
         fs.writeFileSync(reportFile, result.untranslated.map(u => JSON.stringify(u.value) + '\t' + u.base).join('\n') + '\n');
         console.log('未汉化清单已保存：' + reportFile);
+      }
+      const translatorCfgFile = path.join(dataRoot, 'translator.json');
+      if (!fs.existsSync(translatorCfgFile)) {
+        atomicJson(translatorCfgFile, { geminiApiKey: '', geminiModel: 'gemini-2.5-flash-lite' });
       }
       console.log('中文补丁已安装。现在可以从原来的快捷方式正常启动 T3 Code。\n备份和状态目录：' + dataRoot);
       console.log(process.env.T3ZH_CLI === '1'

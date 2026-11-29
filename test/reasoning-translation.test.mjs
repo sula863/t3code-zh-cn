@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
-import { translate } from '../lib.mjs';
+import { archive, localizeArchive, translate } from '../lib.mjs';
 
 test('reasoning render sites are wrapped without altering normal markdown calls and filenames stay masked', () => {
   const source = `
@@ -48,4 +51,48 @@ test('non-reasoning modules or incompatible structures are left untouched withou
   const result = translate(plain, {}, [], [], null, { translateReasoning: true });
   assert.equal(result.edits.length, 0);
   assert.equal(result.output, plain);
+});
+
+test('hotReload injects extra.js script, server route handler, and runtime fallback lookups', () => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 't3zh-hot-'));
+  const extra = path.join(temp, 'extra.tsv');
+  fs.writeFileSync(extra, 'Brand new\t全新功能\n');
+  const assets = 'apps/server/dist/client/assets/';
+  const files = {
+    'apps/server/dist/client/index.html': '<!doctype html><html><head><script type="module" src="/assets/index.js"></script></head></html>',
+    'apps/server/dist/server-AAAABBBB.mjs': '#!/usr/bin/env node\nfunction guardHttpResponseWriteErrors(server, onError) { return server; }\n',
+    [assets + 'ui-AbCd1234.js']: 'const x = { title: "Brand new", label: "Known" };'
+  };
+  const tree = { files: {} }, parts = [];
+  let offset = 0;
+  function put(p, buf) {
+    const segs = p.split('/');
+    let cur = tree.files;
+    for (let i = 0; i < segs.length - 1; i++) {
+      cur[segs[i]] ??= { files: {} };
+      cur = cur[segs[i]].files;
+    }
+    cur[segs.at(-1)] = { size: buf.length, offset: String(offset) };
+    parts.push(buf);
+    offset += buf.length;
+  }
+  for (const [p, s] of Object.entries(files)) put(p, Buffer.from(s));
+  const json = Buffer.from(JSON.stringify(tree)), payload = Math.ceil((4 + json.length) / 4) * 4;
+  const header = Buffer.alloc(12 + payload);
+  [4, 4 + payload, payload, json.length].forEach((n, i) => header.writeUInt32LE(n, i * 4));
+  json.copy(header, 16);
+  const res = localizeArchive(Buffer.concat([header, ...parts]), {
+    dict: { Known: '已知' }, literalOverrides: {}, displayMaps: {}, formatters: {}, contextTranslations: {},
+    hotExtraPaths: [extra], translatorConfigPath: path.join(temp, 'translator.json')
+  });
+  assert.ok(res.patched);
+  const out = archive(res.patched);
+  assert.match(out.read('apps/server/dist/client/index.html').toString(), /<script src="\/__t3zh\/extra\.js"><\/script>/);
+  const srv = out.read('apps/server/dist/server-AAAABBBB.mjs').toString();
+  assert.ok(srv.startsWith('#!/usr/bin/env node\nimport * as __t3zhFs'));
+  assert.match(srv, /__t3zhHandleReq/);
+  const ui = out.read(assets + 'ui-AbCd1234.js').toString();
+  assert.match(ui, /label: "已知"/);
+  assert.match(ui, /__t3zhHotDict\?\.\["Brand new"\]\?\?"Brand new"/);
+  fs.rmSync(temp, { recursive: true, force: true });
 });
