@@ -56,6 +56,14 @@ test('config command writes translator mode, style preset, and custom prompt non
   const cfg2 = JSON.parse(fs.readFileSync(path.join(temp, 'translator.json'), 'utf8'));
   assert.equal(cfg2.mode, 'off');
   assert.equal(cfg2.systemPrompt, '自定义风格');
+
+  const r3 = run(['config', '--data-dir', temp, '--prompt', '- lead dash', '-y']);
+  assert.equal(r3.status, 0, r3.stderr);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(temp, 'translator.json'), 'utf8')).systemPrompt, '- lead dash');
+
+  const r4 = run(['config', '--data-dir', temp, '--prompt', '', '-y']);
+  assert.equal(r4.status, 0, r4.stderr);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(temp, 'translator.json'), 'utf8')).systemPrompt, '');
 });
 
 test('missing installation produces an actionable error without a stack trace', () => {

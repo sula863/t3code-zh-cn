@@ -28,27 +28,39 @@ const help = `T3 Code 简体中文补丁
   --openai-url <BaseURL>      设置 OpenAI 兼容接口地址
   --openai-key <Key>          设置 OpenAI 兼容接口 Key
   --openai-model <模型>       设置 OpenAI 兼容模型名
-  --prompt <自定义提示词>      覆盖预设风格的自定义提示词
+  --prompt <自定义提示词>      覆盖预设风格的自定义提示词（传 "" 清空）
   --yes, -y                   跳过交互询问，直接按参数或默认配置执行
   --help, -h                  显示帮助
 
 请先退出 T3 Code，再执行 apply、restore 或 upgrade。
 配置“已思考”翻译方式与风格无需退出软件：t3code-zh-cn config
 `;
+if (args[0] === '--help' || args[0] === '-h') { console.log(help); process.exit(0); }
 const command = args[0] || 'status';
-if (args.includes('--help') || args.includes('-h')) { console.log(help); process.exit(0); }
 if (!['apply', 'restore', 'upgrade', 'status', 'check', 'config'].includes(command)) { console.error('未知命令：' + command + '\n\n' + help); process.exit(2); }
 const valueOpts = ['--install-dir', '--data-dir', '--mode', '--style', '--gemini-key', '--gemini-model', '--openai-url', '--openai-key', '--openai-model', '--prompt'];
+const allowEmptyOrDashOpts = new Set(['--prompt', '--gemini-key', '--openai-key']);
 const flagOpts = ['--yes', '-y'];
 const options = new Map();
 let yesFlag = false;
 for (let i = 1; i < args.length; i++) {
-  const name = args[i];
-  if (flagOpts.includes(name)) { yesFlag = true; continue; }
+  const rawArg = args[i];
+  if (rawArg === '--help' || rawArg === '-h') { console.log(help); process.exit(0); }
+  if (flagOpts.includes(rawArg)) { yesFlag = true; continue; }
+  const eq = rawArg.indexOf('=');
+  const name = eq > 0 ? rawArg.slice(0, eq) : rawArg;
   if (!valueOpts.includes(name)) { console.error('未知选项：' + name); process.exit(2); }
   if (options.has(name)) { console.error('选项重复：' + name); process.exit(2); }
-  if (!args[i + 1] || args[i + 1].startsWith('-')) { console.error('选项缺少值：' + name); process.exit(2); }
-  options.set(name, args[++i]);
+  if (eq > 0) {
+    const val = rawArg.slice(eq + 1);
+    if (!allowEmptyOrDashOpts.has(name) && !val) { console.error('选项缺少值：' + name); process.exit(2); }
+    options.set(name, val);
+  } else {
+    if (i + 1 >= args.length) { console.error('选项缺少值：' + name); process.exit(2); }
+    const nextVal = args[++i];
+    if (!allowEmptyOrDashOpts.has(name) && (!nextVal || nextVal.startsWith('-'))) { console.error('选项缺少值：' + name); process.exit(2); }
+    options.set(name, nextVal);
+  }
 }
 const modeOpt = options.get('--mode');
 if (modeOpt && !['free', 'gemini', 'openai', 'off'].includes(modeOpt)) { console.error('无效的翻译模式：' + modeOpt + '（可选：free / gemini / openai / off）'); process.exit(2); }

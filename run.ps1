@@ -21,10 +21,10 @@ try {
   if ($appExe -and (Test-Path -LiteralPath $appExe)) {
     # The official .t3/bin/t3.cmd uses this same bundled Node runtime.
     $env:ELECTRON_RUN_AS_NODE = '1'
-    & $appExe $patchScript $Mode $InstallDir | Out-Host
+    & $appExe $patchScript $Mode $InstallDir
   } else {
     $runtime = Get-Command node.exe -ErrorAction Stop
-    & $runtime.Source $patchScript $Mode $InstallDir | Out-Host
+    & $runtime.Source $patchScript $Mode $InstallDir
   }
   $result = $LASTEXITCODE
 } catch {

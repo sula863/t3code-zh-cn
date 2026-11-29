@@ -1,5 +1,17 @@
 # 更新记录
 
+## 0.1.1
+
+- 安全与边界修复：
+  - 修复 `off` 与本地 OpenAI/Ollama 模式可能意外发往公网免费翻译的问题；服务端改为显式返回 `disabled`/`translated`/`unavailable`，本地无 Key 的 Ollama 地址不再落入公网兜底。
+  - 服务端 `/__t3zh/*` 路由增加回环 IP、Host、同源 Origin、`Content-Type`（`415`）及 64 KiB 超限即拒（`413`）校验。
+- 兼容性与稳定性修复：
+  - 修复 `run.ps1` 管道 `| Out-Host` 吞掉控制台 TTY 导致 Windows 双击跳过交互向导的问题。
+  - 修复 `Array.prototype.toSorted()` 在 Node 18 报错的问题，并禁止“零界面汉化”误报安装成功。
+  - `upgrade` 改为先在内存中用备份生成并校验新补丁再原子替换，`更新汉化.cmd` 统一改走 `upgrade`。
+  - 统一本地 `.cmd` / `run.sh` / npm CLI / 在线脚本的数据目录默认路径，补齐 `.gitignore` 与 `.npmignore` 规则。
+  - 思考翻译新增防碰撞掩码、超长无标点行切分、按配置版本与原文隔离的缓存键，以及热覆盖 ICU 异常回退保护。
+
 ## 0.1.0
 
 - 基于上游 `0.0.5` 发布增强版：兼容 T3 Code `0.1.12` ~ `0.1.14-nightly`（包含 `T3 Code (Nightly).exe` 与 `T3 Code.exe`）。

@@ -1,6 +1,6 @@
 {
   "name": "t3code-zh-cn",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "T3 Code 简体中文增强补丁（含原生目录接入、词典 Ctrl+R 热刷新与思考过程实时中文翻译）",
   "repository": {
     "type": "git",

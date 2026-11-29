@@ -118,22 +118,23 @@ node ./bin/t3code-zh-CN.mjs config --mode off
 }
 ```
 
-> 想要恢复默认预设风格时，只需把 `systemPrompt` 改回 `""`（空字符串）即可。
+> 想要恢复默认预设风格时，只需把 `systemPrompt` 改回 `""`（或通过命令行 `--prompt ""` 清空）即可。
 
 ---
 
 ## 热更新词典与反馈未汉化部分
 
-- **热更新词典**：在工具目录的 `zh-CN-extra.tsv`（或数据目录 `live-extra.tsv`）按 `英文原文<Tab>中文译文` 添加词条，保存后在 T3 Code 界面按 `Ctrl+R` 刷新即可生效。
+- **热更新词典**：在数据目录的 `live-extra.tsv`（或本地克隆目录的 `zh-CN-extra.tsv`）按 `英文原文<Tab>中文译文` 添加未收录词条或 `#<消息哈希><Tab>新译文` 覆盖原生消息，保存后在 T3 Code 界面按 `Ctrl+R` 刷新即可生效。
 - **查看未汉化清单**：每次安装后，工具会自动把新版未收录的界面文案导出到数据目录的 `untranslated-latest.tsv`，并在终端汇总分布最多的模块，方便后续补充。
-- **临时关闭前端思考翻译缓存**：在 T3 Code 开发者工具控制台执行 `localStorage.removeItem('t3zh:rc:v1')` 可清空已缓存的历史译文；执行 `localStorage.setItem('t3zh:translate-reasoning', '0')` 可在当前浏览器环境禁用思考翻译。
+- **临时关闭前端思考翻译缓存**：在 T3 Code 开发者工具控制台执行 `localStorage.removeItem('t3zh:rc:v2')` 可清空已缓存的历史译文；执行 `localStorage.setItem('t3zh:translate-reasoning', '0')` 可在当前浏览器环境禁用思考翻译。
 
 ## 备份目录与命令行选项
 
-- 默认数据目录（保存原始备份 `backups/`、`state.json`、`translator.json` 与 `untranslated-latest.tsv`）：
+- 所有入口（npm CLI、在线安装脚本、Windows `.cmd`、macOS/Linux `run.sh`）现已统一默认使用同一个用户数据目录（保存 `backups/`、`state.json`、`translator.json`、`live-extra.tsv` 与 `untranslated-latest.tsv`）：
   - Windows：`%USERPROFILE%\.t3\localization\zh-CN`
   - macOS / Linux：`~/.t3/localization/zh-CN`
 - 可通过 `--data-dir <目录>` 或环境变量 `T3ZH_DATA_DIR` 指定自定义数据目录；通过 `--install-dir <目录>` 或 `T3ZH_INSTALL_DIR` 指定 T3 Code 安装位置；加 `--yes` / `-y` 可跳过交互询问。
+- 随 npm 包发布的是跨平台命令行工具与词典资源；`.cmd`、`run.ps1`、`run.sh` 属于源码仓库 / ZIP 压缩包入口。
 
 ## 致谢与许可
 

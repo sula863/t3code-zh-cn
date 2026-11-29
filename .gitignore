@@ -8,3 +8,6 @@ work/
 .npm-cache/
 *.tmp
 npm-debug.log*
+translator.json
+live-extra.tsv
+untranslated-*.tsv

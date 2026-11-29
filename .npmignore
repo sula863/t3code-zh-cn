@@ -12,4 +12,6 @@ npm-debug.log*
 run.ps1
 run.sh
 zh-CN.tsv
-zh-CN-extra.tsv
+translator.json
+live-extra.tsv
+untranslated-*.tsv
