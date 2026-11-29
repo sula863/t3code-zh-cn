@@ -321,7 +321,7 @@ async function __t3zhSrvTranslate(q){
   const cfg=__t3zhReadCfg();
   if(cfg?.geminiApiKey){
     try{
-      const model=encodeURIComponent(cfg.geminiModel||"gemini-2.5-flash-lite");
+      const model=encodeURIComponent(cfg.geminiModel||"gemini-flash-lite-latest");
       const url="https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent?key="+encodeURIComponent(cfg.geminiApiKey.trim());
       const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({systemInstruction:{parts:[{text:"你是嵌入在开发者工具里的翻译助手。请将这段英文工作思考摘要翻译成通俗、自然、流畅的简体中文，像母语工程师在汇报进度一样自然。要求：1) 保留所有文件名、路径、命令参数、代码标识符、反引号片段以及常见英文技术缩写；2) 不要使用生硬直译腔；3) 直接输出译文，不要加任何额外说明。"}]},contents:[{role:"user",parts:[{text:q}]}],generationConfig:{temperature:0.2}}),signal:AbortSignal.timeout(10000)});
       if(r.ok){const j=await r.json();const out=j?.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("").trim();if(out)return out;}
